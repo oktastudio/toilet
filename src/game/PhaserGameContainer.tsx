@@ -1,9 +1,8 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import Phaser from "phaser";
-import { createPhaserGameConfig } from "@/game/config/phaser.config";
-import { SceneFoundationSnapshot } from "@/game/scenes/FoundationBootScene";
+import type Phaser from "phaser";
+import type { SceneFoundationSnapshot } from "@/game/scenes/FoundationBootScene";
 
 interface PhaserGameContainerProps {
   onSceneReady?: (snapshot: SceneFoundationSnapshot) => void;
@@ -19,19 +18,11 @@ export function PhaserGameContainer({ onSceneReady }: PhaserGameContainerProps) 
   }, []);
 
   useEffect(() => {
-    if (!isMounted || !containerRef.current || gameRef.current) {
+    if (!isMounted || typeof window === "undefined") {
       return;
     }
 
-    const rect = containerRef.current.getBoundingClientRect();
-    const config = createPhaserGameConfig(
-      containerRef.current,
-      rect.width || 800,
-      rect.height || 480
-    );
-
-    const game = new Phaser.Game(config);
-    gameRef.current = game;
+    let isCancelled = false;
 
     const handleSceneReady = (event: Event) => {
       const customEvent = event as CustomEvent<SceneFoundationSnapshot>;
@@ -42,10 +33,41 @@ export function PhaserGameContainer({ onSceneReady }: PhaserGameContainerProps) 
 
     window.addEventListener("ttst:scene-ready", handleSceneReady);
 
+    const initPhaser = async () => {
+      if (!containerRef.current || gameRef.current) {
+        return;
+      }
+
+      const [{ default: PhaserModule }, { createPhaserGameConfig }] =
+        await Promise.all([
+          import("phaser"),
+          import("@/game/config/phaser.config"),
+        ]);
+
+      if (isCancelled || !containerRef.current || gameRef.current) {
+        return;
+      }
+
+      const rect = containerRef.current.getBoundingClientRect();
+      const config = createPhaserGameConfig(
+        containerRef.current,
+        rect.width || 800,
+        rect.height || 480
+      );
+
+      const game = new PhaserModule.Game(config);
+      gameRef.current = game;
+    };
+
+    void initPhaser();
+
     return () => {
+      isCancelled = true;
       window.removeEventListener("ttst:scene-ready", handleSceneReady);
-      game.destroy(true);
-      gameRef.current = null;
+      if (gameRef.current) {
+        gameRef.current.destroy(true);
+        gameRef.current = null;
+      }
     };
   }, [isMounted, onSceneReady]);
 
