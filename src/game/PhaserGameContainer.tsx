@@ -8,10 +8,15 @@ interface PhaserGameContainerProps {
   onSceneReady?: (snapshot: SceneFoundationSnapshot) => void;
 }
 
+type PhaserModuleShape = typeof Phaser & {
+  default?: typeof Phaser;
+};
+
 export function PhaserGameContainer({ onSceneReady }: PhaserGameContainerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const gameRef = useRef<Phaser.Game | null>(null);
   const [isMounted, setIsMounted] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     setIsMounted(true);
@@ -38,24 +43,43 @@ export function PhaserGameContainer({ onSceneReady }: PhaserGameContainerProps) 
         return;
       }
 
-      const [PhaserModule, { createPhaserGameConfig }] = await Promise.all([
-        import("phaser"),
-        import("@/game/config/phaser.config"),
-      ]);
+      try {
+        setLoadError(null);
 
-      if (isCancelled || !containerRef.current || gameRef.current) {
-        return;
+        const [rawPhaserModule, { createPhaserGameConfig }] = await Promise.all([
+          import("phaser") as Promise<PhaserModuleShape>,
+          import("@/game/config/phaser.config"),
+        ]);
+
+        if (isCancelled || !containerRef.current || gameRef.current) {
+          return;
+        }
+
+        const GameConstructor =
+          rawPhaserModule.Game ?? rawPhaserModule.default?.Game;
+
+        if (!GameConstructor) {
+          throw new Error("Konstruktor Phaser.Game tidak ditemukan pada modul.");
+        }
+
+        const rect = containerRef.current.getBoundingClientRect();
+        const config = createPhaserGameConfig(
+          containerRef.current,
+          rect.width || 800,
+          rect.height || 480
+        );
+
+        const game = new GameConstructor(config);
+        gameRef.current = game;
+      } catch (err) {
+        if (!isCancelled) {
+          const message =
+            err instanceof Error
+              ? err.message
+              : "Gagal menginisialisasi Phaser 3.";
+          setLoadError(message);
+        }
       }
-
-      const rect = containerRef.current.getBoundingClientRect();
-      const config = createPhaserGameConfig(
-        containerRef.current,
-        rect.width || 800,
-        rect.height || 480
-      );
-
-      const game = new PhaserModule.Game(config);
-      gameRef.current = game;
     };
 
     void initPhaser();
@@ -77,6 +101,11 @@ export function PhaserGameContainer({ onSceneReady }: PhaserGameContainerProps) 
         className="h-full w-full touch-none select-none"
         aria-label="Kanvas Dunia Game Toilet Tycoon Shift Terakhir"
       />
+      {loadError ? (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-950/90 p-4 text-center text-xs text-rose-300">
+          {loadError}
+        </div>
+      ) : null}
     </div>
   );
 }
