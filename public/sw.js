@@ -1,4 +1,4 @@
-const CACHE_NAME = "toilet-tycoon-shift-terakhir-v0.1.0";
+const CACHE_NAME = "toilet-tycoon-shift-terakhir-v0.3.1";
 const CORE_ASSETS = [
   "/",
   "/game",
