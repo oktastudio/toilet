@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import dynamic from "next/dynamic";
+import nextDynamic from "next/dynamic";
 import Link from "next/link";
 import { VirtualJoystick } from "@/components/hud/VirtualJoystick";
 import {
@@ -18,7 +18,7 @@ import type {
 
 export const dynamic = "force-dynamic";
 
-const PhaserGameContainer = dynamic(
+const PhaserGameContainer = nextDynamic(
   () =>
     import("@/game/PhaserGameContainer").then(
       (mod) => mod.PhaserGameContainer
