@@ -4,6 +4,17 @@ export type WeatherType = "CERAH" | "MENDUNG" | "HUJAN_RINGAN" | "HUJAN_DERAS";
 
 export type TimeOfDay = "PAGI" | "SIANG" | "SORE" | "MALAM";
 
+export type FacingDirection = "UP" | "DOWN" | "LEFT" | "RIGHT";
+
+export type InteractiveObjectKind =
+  | "TOILET_STALL"
+  | "SINK_STATION"
+  | "CASHIER_DESK"
+  | "WAREHOUSE_RACK"
+  | "STAFF_STATION"
+  | "WARUNG_COUNTER"
+  | "FUEL_PUMP";
+
 export type ZoneId =
   | "SPBU_KANOPI"
   | "TOILET_UMUM"
@@ -32,6 +43,26 @@ export interface ObstacleDefinition extends WorldRect {
   label: string;
 }
 
+export interface InteractiveObjectDefinition {
+  id: string;
+  kind: InteractiveObjectKind;
+  label: string;
+  zoneId: ZoneId;
+  x: number;
+  y: number;
+  interactRadius: number;
+  defaultStateLabel: string;
+}
+
+export interface NearbyObjectInfo {
+  id: string;
+  kind: InteractiveObjectKind;
+  label: string;
+  zoneId: ZoneId;
+  stateLabel: string;
+  distancePx: number;
+}
+
 export interface PlayerVitals {
   stamina: number; // 0 - 100
   hunger: number; // 0 - 100 (0 = kenyang, 100 = sangat lapar)
@@ -54,7 +85,7 @@ export interface PlaceholderAssetManifestEntry {
 }
 
 export interface FoundationStatus {
-  stage: "TAHAP_01_FONDASI" | "TAHAP_02_DUNIA_GAME";
+  stage: "TAHAP_01_FONDASI" | "TAHAP_02_DUNIA_GAME" | "TAHAP_03_KARAKTER_PEMAIN";
   phaserReady: boolean;
   pwaSupported: boolean;
   activeZone: ZoneId;
