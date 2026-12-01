@@ -24,6 +24,34 @@ export type CleaningActionType =
   | "EMPTY_TRASH"
   | "REFILL_SUPPLIES";
 
+export type VisitorNeedType = "TOILET" | "WASH_HANDS" | "SUPPLIES_CHECK";
+
+export type VisitorStateType =
+  | "WALKING_TO_QUEUE"
+  | "QUEUEING"
+  | "WALKING_TO_STALL"
+  | "USING_FACILITY"
+  | "LEAVING_PAID"
+  | "LEAVING_COMPLAINED";
+
+export interface VisitorEventLog {
+  id: string;
+  visitorName: string;
+  kind: "ARRIVAL" | "PAYMENT" | "COMPLAINT";
+  amountIdr?: number;
+  message: string;
+  timestampIso: string;
+}
+
+export interface VisitorGameplaySummary {
+  activeVisitors: number;
+  queueLength: number;
+  servedCount: number;
+  complaintCount: number;
+  earnedIdr: number;
+  recentLogs: VisitorEventLog[];
+}
+
 export type ZoneId =
   | "SPBU_KANOPI"
   | "TOILET_UMUM"
@@ -117,7 +145,8 @@ export interface FoundationStatus {
     | "TAHAP_01_FONDASI"
     | "TAHAP_02_DUNIA_GAME"
     | "TAHAP_03_KARAKTER_PEMAIN"
-    | "TAHAP_04_GAMEPLAY_TOILET";
+    | "TAHAP_04_GAMEPLAY_TOILET"
+    | "TAHAP_05_NPC_PENGUNJUNG";
   phaserReady: boolean;
   pwaSupported: boolean;
   activeZone: ZoneId;
