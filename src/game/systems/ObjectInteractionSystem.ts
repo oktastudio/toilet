@@ -16,15 +16,7 @@ export interface InteractionResultEvent {
   timestampIso: string;
 }
 
-export const CLEANING_ACTION_LABELS: Record<CleaningActionType, string> = {
-  MOP_FLOOR: "PEL LANTAI",
-  SCRUB_TOILET: "SIKAT KLOSET",
-  CLEAN_SINK: "BERSIHKAN WASTAFEL",
-  EMPTY_TRASH: "GANTI SAMPAH",
-  REFILL_SUPPLIES: "ISI SABUN & TISU",
-};
-
-function createDefaultMetrics(
+export function createDefaultMetrics(
   initial?: Partial<ToiletObjectMetrics>
 ): ToiletObjectMetrics {
   return {
@@ -155,6 +147,50 @@ export class ObjectInteractionSystem {
     this.emitSummary();
   }
 
+  public getStallObjects(): InteractiveObjectDefinition[] {
+    return this.objects.filter((o) => o.kind === "TOILET_STALL");
+  }
+
+  public getMetricsById(objectId: string): ToiletObjectMetrics | undefined {
+    return this.metricsMap.get(objectId);
+  }
+
+  public applyVisitorUsage(
+    objectId: string,
+    deltaFloorDirt: number,
+    deltaToiletGrime: number,
+    deltaTissue: number
+  ): void {
+    const target = this.objects.find((o) => o.id === objectId);
+    if (!target) {
+      return;
+    }
+    const metrics =
+      this.metricsMap.get(objectId) ??
+      createDefaultMetrics(target.initialMetrics);
+
+    metrics.floorDirt = Math.min(100, Math.max(0, metrics.floorDirt + deltaFloorDirt));
+    metrics.toiletGrime = Math.min(
+      100,
+      Math.max(0, metrics.toiletGrime + deltaToiletGrime)
+    );
+    metrics.tissueLevel = Math.min(
+      100,
+      Math.max(0, metrics.tissueLevel - deltaTissue)
+    );
+
+    this.metricsMap.set(objectId, metrics);
+    const nextState = summarizeObjectState(target, metrics);
+    this.stateMap.set(objectId, nextState);
+    this.updateVisualForObject(target, nextState, metrics);
+    this.emitSummary();
+  }
+
+  public adjustReputation(delta: number): void {
+    this.reputation = Math.min(100, Math.max(0, this.reputation + delta));
+    this.emitSummary();
+  }
+
   public updateNearby(playerX: number, playerY: number): NearbyObjectInfo | null {
     let best: NearbyObjectInfo | null = null;
 
@@ -203,7 +239,7 @@ export class ObjectInteractionSystem {
     const nextKey = best ? `${best.id}:${best.stateLabel}` : null;
     this.currentNearby = best;
 
-    if (prevKey !== nextKey) {
+    if (prevKey !== nextKey && typeof window !== "undefined") {
       window.dispatchEvent(
         new CustomEvent<NearbyObjectInfo | null>("ttst:nearby-object", {
           detail: best,
@@ -293,11 +329,13 @@ export class ObjectInteractionSystem {
     };
     this.currentNearby = updatedNearby;
 
-    window.dispatchEvent(
-      new CustomEvent<NearbyObjectInfo | null>("ttst:nearby-object", {
-        detail: updatedNearby,
-      })
-    );
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent<NearbyObjectInfo | null>("ttst:nearby-object", {
+          detail: updatedNearby,
+        })
+      );
+    }
 
     const eventPayload: InteractionResultEvent = {
       objectId: target.id,
@@ -308,11 +346,13 @@ export class ObjectInteractionSystem {
       timestampIso: new Date().toISOString(),
     };
 
-    window.dispatchEvent(
-      new CustomEvent<InteractionResultEvent>("ttst:interaction-result", {
-        detail: eventPayload,
-      })
-    );
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent<InteractionResultEvent>("ttst:interaction-result", {
+          detail: eventPayload,
+        })
+      );
+    }
 
     this.emitSummary();
     return eventPayload;
@@ -404,11 +444,13 @@ export class ObjectInteractionSystem {
       timestampIso: new Date().toISOString(),
     };
 
-    window.dispatchEvent(
-      new CustomEvent<InteractionResultEvent>("ttst:interaction-result", {
-        detail: eventPayload,
-      })
-    );
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent<InteractionResultEvent>("ttst:interaction-result", {
+          detail: eventPayload,
+        })
+      );
+    }
 
     return eventPayload;
   }
@@ -497,6 +539,10 @@ export class ObjectInteractionSystem {
   }
 
   private emitSummary(): void {
+    if (typeof window === "undefined") {
+      return;
+    }
+
     let totalScore = 0;
     let count = 0;
 
