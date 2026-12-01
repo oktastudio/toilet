@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { EconomyInventorySystem } from "@/game/systems/EconomyInventorySystem";
 import {
   CleaningActionType,
   InteractiveObjectDefinition,
@@ -111,6 +112,7 @@ function getAvailableActionsForObject(
 export class ObjectInteractionSystem {
   private readonly scene: Phaser.Scene;
   private readonly objects: InteractiveObjectDefinition[];
+  private readonly economySystem: EconomyInventorySystem | null;
   private readonly stateMap = new Map<string, string>();
   private readonly metricsMap = new Map<string, ToiletObjectMetrics>();
   private readonly markerMap = new Map<string, Phaser.GameObjects.Arc>();
@@ -124,10 +126,12 @@ export class ObjectInteractionSystem {
 
   constructor(
     scene: Phaser.Scene,
-    objects: InteractiveObjectDefinition[]
+    objects: InteractiveObjectDefinition[],
+    economySystem?: EconomyInventorySystem
   ) {
     this.scene = scene;
     this.objects = objects;
+    this.economySystem = economySystem ?? null;
 
     for (const obj of objects) {
       const metrics = createDefaultMetrics(obj.initialMetrics);
@@ -164,6 +168,27 @@ export class ObjectInteractionSystem {
     return this.metricsMap.get(objectId);
   }
 
+  public applyRepairRelief(targetId: "STALL_FIXTURE" | "SINK_PLUMBING" | "MOP_GEAR"): void {
+    for (const obj of this.objects) {
+      const m = this.metricsMap.get(obj.id);
+      if (!m) continue;
+
+      if (targetId === "STALL_FIXTURE" && obj.kind === "TOILET_STALL") {
+        m.toiletGrime = Math.max(0, m.toiletGrime - 45);
+      } else if (targetId === "SINK_PLUMBING" && obj.kind === "SINK_STATION") {
+        m.sinkGrime = Math.max(0, m.sinkGrime - 50);
+      } else if (targetId === "MOP_GEAR") {
+        m.floorDirt = Math.max(0, m.floorDirt - 25);
+      }
+
+      const nextState = summarizeObjectState(obj, m);
+      this.stateMap.set(obj.id, nextState);
+      this.updateVisualForObject(obj, nextState, m);
+      this.syncCurrentNearbyIfMatching(obj, m, nextState);
+    }
+    this.emitSummary();
+  }
+
   public tickStaminaRecovery(deltaMs: number, isInStaffRoom: boolean): void {
     const ratePerSec = isInStaffRoom ? 4.5 : 1.2;
     this.recoveryAccumSec += (deltaMs / 1000) * ratePerSec;
@@ -191,6 +216,10 @@ export class ObjectInteractionSystem {
       createDefaultMetrics(target.initialMetrics);
     metrics.floorDirt = Math.min(100, metrics.floorDirt + 35);
     this.metricsMap.set(target.id, metrics);
+
+    this.economySystem?.flagRepairNeeded(
+      `Tumpahan & genangan di ${target.label}`
+    );
 
     const nextState = summarizeObjectState(target, metrics);
     this.stateMap.set(target.id, nextState);
@@ -342,6 +371,29 @@ export class ObjectInteractionSystem {
     );
     if (!target) {
       return null;
+    }
+
+    if (this.economySystem) {
+      const consumeResult = this.economySystem.consumeForCleaning(actionType);
+      if (!consumeResult.ok) {
+        const failPayload: InteractionResultEvent = {
+          objectId: target.id,
+          label: target.label,
+          stateLabel: this.currentNearby.stateLabel,
+          actionType,
+          message:
+            consumeResult.reason ?? "Stok perlengkapan tidak mencukupi.",
+          timestampIso: new Date().toISOString(),
+        };
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent<InteractionResultEvent>("ttst:interaction-result", {
+              detail: failPayload,
+            })
+          );
+        }
+        return failPayload;
+      }
     }
 
     const metrics =
