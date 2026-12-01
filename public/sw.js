@@ -1,69 +1,80 @@
-const CACHE_NAME = "toilet-tycoon-shift-terakhir-v0.3.1";
-const CORE_ASSETS = [
+const CACHE_NAME = "ttst-shift-terakhir-v1";
+const STATIC_ASSETS = [
   "/",
   "/game",
   "/manifest.json",
-  "/assets/icons/icon-192.svg",
-  "/assets/icons/icon-512.svg"
+  "/icons/icon-192.svg",
+  "/icons/icon-512.svg",
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS))
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(STATIC_ASSETS))
+      .then(() => self.skipWaiting())
   );
-  self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((key) => key !== CACHE_NAME)
-          .map((key) => caches.delete(key))
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key !== CACHE_NAME)
+            .map((staleKey) => caches.delete(staleKey))
+        )
       )
-    )
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener("fetch", (event) => {
-  if (event.request.method !== "GET") {
+  const { request } = event;
+  if (request.method !== "GET") {
     return;
   }
 
-  const url = new URL(event.request.url);
+  const url = new URL(request.url);
   if (url.origin !== self.location.origin) {
     return;
   }
 
-  if (event.request.mode === "navigate") {
+  // Navigasi halaman: utamakan jaringan agar tidak menyajikan HTML basi setelah deploy
+  if (request.mode === "navigate") {
     event.respondWith(
-      fetch(event.request)
+      fetch(request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
           return response;
         })
         .catch(() =>
-          caches.match(event.request).then((cached) => cached || caches.match("/"))
+          caches
+            .match(request)
+            .then((cached) => cached || caches.match("/game") || caches.match("/"))
         )
     );
     return;
   }
 
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) {
-        return cached;
-      }
-      return fetch(event.request).then((response) => {
-        if (response.ok) {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-        }
-        return response;
-      });
-    })
-  );
+  // Aset statis ikon & manifest: cache-first dengan fallback jaringan
+  if (
+    url.pathname.startsWith("/icons/") ||
+    url.pathname === "/manifest.json"
+  ) {
+    event.respondWith(
+      caches.match(request).then(
+        (cached) =>
+          cached ||
+          fetch(request).then((response) => {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+            return response;
+          })
+      )
+    );
+  }
 });
