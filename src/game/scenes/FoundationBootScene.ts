@@ -1,4 +1,4 @@
-import Phaser from "phaser";
+import * as Phaser from "phaser";
 import { PLACEHOLDER_ASSET_MANIFEST } from "@/game/config/placeholders.config";
 import {
   resolveZoneAtPosition,
@@ -145,81 +145,81 @@ export class FoundationBootScene extends Phaser.Scene {
 
   private createProceduralTextures(): void {
     if (!this.textures.exists("ttst_player_tex")) {
-      const g = this.make.graphics({ x: 0, y: 0 }, false);
-      g.fillStyle(0x38bdf8, 1);
-      g.fillCircle(12, 12, 11);
-      g.lineStyle(2, 0xf8fafc, 1);
-      g.strokeCircle(12, 12, 11);
-      g.fillStyle(0x0f172a, 1);
-      g.fillRect(7, 6, 10, 4);
-      g.generateTexture("ttst_player_tex", 24, 24);
-      g.destroy();
+      const graphics = this.make.graphics({ x: 0, y: 0 }, false);
+      graphics.fillStyle(0x38bdf8, 1);
+      graphics.fillCircle(12, 12, 11);
+      graphics.lineStyle(2, 0xf8fafc, 1);
+      graphics.strokeCircle(12, 12, 11);
+      graphics.fillStyle(0x0f172a, 1);
+      graphics.fillRect(7, 6, 10, 4);
+      graphics.generateTexture("ttst_player_tex", 24, 24);
+      graphics.destroy();
     }
   }
 
   private drawSpbuWorld(): void {
     const { worldWidth, worldHeight } = SPBU_WORLD_CONFIG;
-    const g = this.add.graphics();
+    const graphics = this.add.graphics();
 
-    g.fillStyle(0x1e293b, 1);
-    g.fillRect(0, 0, worldWidth, worldHeight);
+    graphics.fillStyle(0x1e293b, 1);
+    graphics.fillRect(0, 0, worldWidth, worldHeight);
 
-    g.fillStyle(0x0f172a, 1);
-    g.fillRect(0, 0, worldWidth, 144);
-    g.lineStyle(4, 0xfacc15, 0.9);
+    graphics.fillStyle(0x0f172a, 1);
+    graphics.fillRect(0, 0, worldWidth, 144);
+    graphics.lineStyle(4, 0xfacc15, 0.9);
     for (let x = 24; x < worldWidth; x += 96) {
-      g.lineBetween(x, 72, x + 52, 72);
+      graphics.lineBetween(x, 72, x + 52, 72);
     }
 
-    g.fillStyle(0x334155, 1);
-    g.fillRect(32, 168, 520, 272);
-    g.lineStyle(2, 0xe2e8f0, 0.35);
+    graphics.fillStyle(0x334155, 1);
+    graphics.fillRect(32, 168, 520, 272);
+    graphics.lineStyle(2, 0xe2e8f0, 0.35);
     for (let px = 76; px <= 500; px += 52) {
-      g.lineBetween(px, 184, px, 250);
-      g.lineBetween(px, 340, px, 420);
+      graphics.lineBetween(px, 184, px, 250);
+      graphics.lineBetween(px, 340, px, 420);
     }
 
-    g.fillStyle(0x1e3a8a, 0.92);
-    g.fillRect(584, 168, 664, 272);
-    g.fillStyle(0xdc2626, 1);
-    g.fillRect(584, 168, 664, 24);
-    g.fillStyle(0xf8fafc, 1);
-    g.fillRect(584, 192, 664, 8);
+    graphics.fillStyle(0x1e3a8a, 0.92);
+    graphics.fillRect(584, 168, 664, 272);
+    graphics.fillStyle(0xdc2626, 1);
+    graphics.fillRect(584, 168, 664, 24);
+    graphics.fillStyle(0xf8fafc, 1);
+    graphics.fillRect(584, 192, 664, 8);
 
-    g.fillStyle(0x115e59, 0.95);
-    g.fillRect(32, 472, 520, 356);
+    graphics.fillStyle(0x115e59, 0.95);
+    graphics.fillRect(32, 472, 520, 356);
 
-    g.fillStyle(0x0369a1, 0.92);
-    g.fillRect(584, 472, 220, 152);
+    graphics.fillStyle(0x0369a1, 0.92);
+    graphics.fillRect(584, 472, 220, 152);
 
-    g.fillStyle(0x78350f, 0.95);
-    g.fillRect(584, 648, 312, 180);
+    graphics.fillStyle(0x78350f, 0.95);
+    graphics.fillRect(584, 648, 312, 180);
 
-    g.fillStyle(0x374151, 0.95);
-    g.fillRect(920, 472, 328, 176);
+    graphics.fillStyle(0x374151, 0.95);
+    graphics.fillRect(920, 472, 328, 176);
 
-    g.fillStyle(0xb45309, 0.95);
-    g.fillRect(920, 668, 328, 160);
+    graphics.fillStyle(0xb45309, 0.95);
+    graphics.fillRect(920, 668, 328, 160);
 
     for (const obs of SPBU_OBSTACLES) {
       const left = obs.x - obs.width / 2;
       const top = obs.y - obs.height / 2;
 
       if (obs.category === "WALL") {
-        g.fillStyle(0x94a3b8, 1);
+        graphics.fillStyle(0x94a3b8, 1);
       } else if (obs.category === "DISPENSER") {
-        g.fillStyle(0xef4444, 1);
+        graphics.fillStyle(0xef4444, 1);
       } else if (obs.category === "PARKING_BARRIER") {
-        g.fillStyle(0xf59e0b, 1);
+        graphics.fillStyle(0xf59e0b, 1);
       } else if (obs.category === "WARUNG") {
-        g.fillStyle(0xfbbf24, 1);
+        graphics.fillStyle(0xfbbf24, 1);
       } else {
-        g.fillStyle(0xcbd5e1, 1);
+        graphics.fillStyle(0xcbd5e1, 1);
       }
 
-      g.fillRect(left, top, obs.width, obs.height);
-      g.lineStyle(1, 0x0f172a, 0.8);
-      g.strokeRect(left, top, obs.width, obs.height);
+      graphics.fillRect(left, top, obs.width, obs.height);
+      graphics.lineStyle(1, 0x0f172a, 0.8);
+      graphics.strokeRect(left, top, obs.width, obs.height);
     }
 
     SPBU_ZONES.forEach((zone) => {
@@ -296,8 +296,12 @@ export class FoundationBootScene extends Phaser.Scene {
     CloudSavePayload,
     "uid" | "updatedAtIso"
   > {
-    const px = this.player ? Math.round(this.player.x) : SPBU_WORLD_CONFIG.spawnPoint.x;
-    const py = this.player ? Math.round(this.player.y) : SPBU_WORLD_CONFIG.spawnPoint.y;
+    const px = this.player
+      ? Math.round(this.player.x)
+      : SPBU_WORLD_CONFIG.spawnPoint.x;
+    const py = this.player
+      ? Math.round(this.player.y)
+      : SPBU_WORLD_CONFIG.spawnPoint.y;
     const facing = this.player ? this.player.getFacing() : "DOWN";
     const resolved = resolveZoneAtPosition(px, py);
 
