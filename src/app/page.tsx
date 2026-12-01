@@ -1,150 +1,78 @@
-"use client";
-
-import React, { useCallback, useEffect, useState } from "react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
-import { VirtualJoystick } from "@/components/hud/VirtualJoystick";
-import type { SceneFoundationSnapshot } from "@/game/scenes/FoundationBootScene";
-import type { InteractionResultEvent } from "@/game/systems/ObjectInteractionSystem";
-import type { NearbyObjectInfo } from "@/types/game.types";
+import { ECONOMY_CONFIG, formatRupiah } from "@/config/economy.config";
+import { PLACEHOLDER_ASSET_MANIFEST } from "@/game/config/placeholders.config";
 
-const PhaserGameContainer = dynamic(
-  () =>
-    import("@/game/PhaserGameContainer").then(
-      (mod) => mod.PhaserGameContainer
-    ),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-full w-full items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-xs text-slate-300">
-        Memuat mesin game Phaser 3...
-      </div>
-    ),
-  }
-);
-
-export default function GameFoundationPage() {
-  const [snapshot, setSnapshot] = useState<SceneFoundationSnapshot | null>(
-    null
-  );
-  const [nearbyObject, setNearbyObject] = useState<NearbyObjectInfo | null>(
-    null
-  );
-  const [lastInteraction, setLastInteraction] =
-    useState<InteractionResultEvent | null>(null);
-
-  const handleSceneReady = useCallback((nextSnapshot: SceneFoundationSnapshot) => {
-    setSnapshot(nextSnapshot);
-  }, []);
-
-  useEffect(() => {
-    const onNearby = (event: Event) => {
-      const customEvent = event as CustomEvent<NearbyObjectInfo | null>;
-      setNearbyObject(customEvent.detail ?? null);
-    };
-
-    const onInteractionResult = (event: Event) => {
-      const customEvent = event as CustomEvent<InteractionResultEvent>;
-      if (customEvent.detail) {
-        setLastInteraction(customEvent.detail);
-      }
-    };
-
-    window.addEventListener("ttst:nearby-object", onNearby);
-    window.addEventListener("ttst:interaction-result", onInteractionResult);
-
-    return () => {
-      window.removeEventListener("ttst:nearby-object", onNearby);
-      window.removeEventListener("ttst:interaction-result", onInteractionResult);
-    };
-  }, []);
-
-  const dispatchMoveVector = useCallback((x: number, y: number) => {
-    if (typeof window === "undefined") {
-      return;
-    }
-    window.dispatchEvent(
-      new CustomEvent("ttst:touch-move", {
-        detail: { x, y },
-      })
-    );
-  }, []);
-
-  const dispatchInteract = useCallback(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
-    window.dispatchEvent(new CustomEvent("ttst:interact"));
-  }, []);
-
+export default function HomePage() {
   return (
-    <div className="ttst-shell safe-area-pad flex min-h-dvh flex-col gap-3 bg-slate-950 text-slate-50">
-      <header className="ttst-card flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900 px-4 py-2.5">
-        <div>
-          <h1 className="text-sm font-bold tracking-wide text-white sm:text-base">
-            TOILET TYCOON: SHIFT TERAKHIR — TAHAP 03: KARAKTER & INTERAKSI
-          </h1>
-          <p className="text-xs text-slate-300">
-            Zona:{" "}
-            <span className="font-semibold text-sky-400">
-              {snapshot?.activeZoneLabel ?? "Memuat..."}
-            </span>{" "}
-            · Arah: {snapshot?.facing ?? "DOWN"} ·{" "}
-            {snapshot?.isMoving ? "Bergerak" : "Diam"} · Posisi: (
-            {snapshot?.playerX ?? 0}, {snapshot?.playerY ?? 0})
-          </p>
-        </div>
-
-        <Link
-          href="/"
-          className="ttst-btn rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
-        >
-          Beranda
-        </Link>
+    <main className="safe-area-pad mx-auto flex min-h-dvh max-w-4xl flex-col justify-between gap-6 py-6">
+      <header className="space-y-2 border-b border-slate-800 pb-4">
+        <p className="text-xs font-semibold tracking-widest text-sky-400 uppercase">
+          Tahap 04 · Gameplay Toilet
+        </p>
+        <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+          TOILET TYCOON: SHIFT TERAKHIR
+        </h1>
+        <p className="text-sm text-slate-300">
+          Simulasi penjaga toilet SPBU Indonesia berbasis Next.js App Router,
+          TypeScript, dan Phaser 3 untuk perangkat mobile maupun desktop.
+        </p>
       </header>
 
-      <main className="relative h-[54dvh] min-h-[320px] w-full flex-1">
-        <PhaserGameContainer onSceneReady={handleSceneReady} />
-      </main>
-
-      <section
-        aria-label="Status Objek & Kontrol Pemain"
-        className="ttst-card flex flex-col justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900 p-3 sm:flex-row sm:items-center"
-      >
-        <div className="space-y-1 text-xs">
-          <p className="text-slate-300">
-            Objek Terdekat:{" "}
-            {nearbyObject ? (
-              <span className="font-semibold text-amber-300">
-                {nearbyObject.label} ({nearbyObject.stateLabel})
-              </span>
-            ) : (
-              <span className="text-slate-500">
-                Tidak ada objek dalam jangkauan
-              </span>
-            )}
+      <section className="grid gap-4 sm:grid-cols-3">
+        <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+          <p className="text-xs text-slate-400">Tarif Dasar Toilet</p>
+          <p className="mt-1 text-xl font-bold text-emerald-400">
+            {formatRupiah(ECONOMY_CONFIG.toiletTariffIdr)}
           </p>
-          <p className="text-slate-400">
-            Log Interaksi:{" "}
-            {lastInteraction
-              ? lastInteraction.message
-              : "Dekati objek lalu tekan tombol INTERAKSI atau E."}
+          <p className="mt-1 text-xs text-slate-400">
+            Dapat dikonfigurasi di economy.config.ts
           </p>
         </div>
 
-        <div className="flex items-center justify-between gap-4 sm:justify-end">
-          <VirtualJoystick onMoveVector={dispatchMoveVector} />
+        <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+          <p className="text-xs text-slate-400">Saldo Awal & Tabungan</p>
+          <p className="mt-1 text-xl font-bold text-sky-400">
+            {formatRupiah(ECONOMY_CONFIG.startingCashIdr)}
+          </p>
+          <p className="mt-1 text-xs text-slate-400">
+            Tabungan: {formatRupiah(ECONOMY_CONFIG.startingSavingsIdr)}
+          </p>
+        </div>
 
-          <button
-            type="button"
-            onClick={dispatchInteract}
-            disabled={!nearbyObject}
-            className="ttst-btn-interact h-14 min-w-28 rounded-xl border border-emerald-400/50 bg-emerald-500 px-4 text-xs font-bold tracking-wide text-slate-950 transition enabled:active:scale-95 disabled:cursor-not-allowed disabled:border-slate-700 disabled:bg-slate-800 disabled:text-slate-500"
-          >
-            {nearbyObject ? "INTERAKSI [E]" : "DEKATI OBJEK"}
-          </button>
+        <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+          <p className="text-xs text-slate-400">Aset Placeholder Terdaftar</p>
+          <p className="mt-1 text-xl font-bold text-amber-400">
+            {PLACEHOLDER_ASSET_MANIFEST.length} Slot Aset
+          </p>
+          <p className="mt-1 text-xs text-slate-400">
+            Siap diganti aset final tanpa ubah kode
+          </p>
         </div>
       </section>
-    </div>
+
+      <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+        <h2 className="text-sm font-semibold text-white">
+          Status Pengembangan Tahap 04
+        </h2>
+        <ul className="mt-2 space-y-1.5 text-sm text-slate-300">
+          <li>Mengepel lantai, menyikat kloset, dan membersihkan wastafel dengan dampak metrik nyata</li>
+          <li>Mengganti kantong sampah penuh serta mengisi ulang sabun dan tisu toilet</li>
+          <li>Pembaruan persentase kebersihan, stamina, reputasi, dan jumlah tugas selesai secara langsung</li>
+          <li>Peta SPBU, collision, joystick sentuh, interaksi objek, dan PWA tetap aktif</li>
+        </ul>
+      </section>
+
+      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-4">
+        <Link
+          href="/game"
+          className="inline-flex items-center justify-center rounded-lg bg-sky-500 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-sky-400"
+        >
+          Masuk ke Game (/game)
+        </Link>
+        <span className="text-xs text-slate-400">
+          Tahap 04 · Siap Diverifikasi
+        </span>
+      </footer>
+    </main>
   );
 }
