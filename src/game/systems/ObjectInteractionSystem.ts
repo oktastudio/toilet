@@ -1,24 +1,133 @@
 import Phaser from "phaser";
 import {
+  CleaningActionType,
   InteractiveObjectDefinition,
   NearbyObjectInfo,
+  ToiletGameplaySummary,
+  ToiletObjectMetrics,
 } from "@/types/game.types";
 
 export interface InteractionResultEvent {
   objectId: string;
   label: string;
   stateLabel: string;
+  actionType?: CleaningActionType;
   message: string;
   timestampIso: string;
+}
+
+export const CLEANING_ACTION_LABELS: Record<CleaningActionType, string> = {
+  MOP_FLOOR: "PEL LANTAI",
+  SCRUB_TOILET: "SIKAT KLOSET",
+  CLEAN_SINK: "BERSIHKAN WASTAFEL",
+  EMPTY_TRASH: "GANTI SAMPAH",
+  REFILL_SUPPLIES: "ISI SABUN & TISU",
+};
+
+function createDefaultMetrics(
+  initial?: Partial<ToiletObjectMetrics>
+): ToiletObjectMetrics {
+  return {
+    floorDirt: initial?.floorDirt ?? 0,
+    toiletGrime: initial?.toiletGrime ?? 0,
+    sinkGrime: initial?.sinkGrime ?? 0,
+    trashFill: initial?.trashFill ?? 0,
+    soapLevel: initial?.soapLevel ?? 100,
+    tissueLevel: initial?.tissueLevel ?? 100,
+  };
+}
+
+function summarizeObjectState(
+  obj: InteractiveObjectDefinition,
+  m: ToiletObjectMetrics
+): string {
+  switch (obj.kind) {
+    case "TOILET_STALL": {
+      if (m.toiletGrime >= 35) {
+        return `Kloset Kotor (${m.toiletGrime}%)`;
+      }
+      if (m.floorDirt >= 35) {
+        return `Lantai Kotor (${m.floorDirt}%)`;
+      }
+      if (m.tissueLevel <= 25) {
+        return `Tisu Menipis (${m.tissueLevel}%)`;
+      }
+      return `Bersih · Tisu ${m.tissueLevel}%`;
+    }
+    case "SINK_STATION": {
+      if (m.sinkGrime >= 30) {
+        return `Wastafel Bernoda (${m.sinkGrime}%)`;
+      }
+      if (m.soapLevel <= 30) {
+        return `Sabun Rendah (${m.soapLevel}%)`;
+      }
+      return `Wastafel Bersih · Sabun ${m.soapLevel}%`;
+    }
+    case "TRASH_BIN": {
+      if (m.trashFill >= 75) {
+        return `Sampah Penuh (${m.trashFill}%)`;
+      }
+      if (m.trashFill > 0) {
+        return `Terisi ${m.trashFill}%`;
+      }
+      return "Kosong (Kantong Baru)";
+    }
+    case "SUPPLY_DISPENSER": {
+      return `Sabun ${m.soapLevel}% · Tisu ${m.tissueLevel}%`;
+    }
+    default:
+      return obj.defaultStateLabel;
+  }
+}
+
+function getAvailableActionsForObject(
+  obj: InteractiveObjectDefinition,
+  m: ToiletObjectMetrics
+): CleaningActionType[] {
+  switch (obj.kind) {
+    case "TOILET_STALL": {
+      const list: CleaningActionType[] = [];
+      if (m.toiletGrime > 0) list.push("SCRUB_TOILET");
+      if (m.floorDirt > 0) list.push("MOP_FLOOR");
+      if (m.tissueLevel < 100) list.push("REFILL_SUPPLIES");
+      return list;
+    }
+    case "SINK_STATION": {
+      const list: CleaningActionType[] = [];
+      if (m.sinkGrime > 0) list.push("CLEAN_SINK");
+      if (m.floorDirt > 0) list.push("MOP_FLOOR");
+      if (m.soapLevel < 100 || m.tissueLevel < 100) list.push("REFILL_SUPPLIES");
+      return list;
+    }
+    case "TRASH_BIN": {
+      const list: CleaningActionType[] = [];
+      if (m.trashFill > 0) list.push("EMPTY_TRASH");
+      if (m.floorDirt > 0) list.push("MOP_FLOOR");
+      return list;
+    }
+    case "SUPPLY_DISPENSER": {
+      const list: CleaningActionType[] = [];
+      if (m.soapLevel < 100 || m.tissueLevel < 100) list.push("REFILL_SUPPLIES");
+      if (m.floorDirt > 0) list.push("MOP_FLOOR");
+      return list;
+    }
+    default:
+      return [];
+  }
 }
 
 export class ObjectInteractionSystem {
   private readonly scene: Phaser.Scene;
   private readonly objects: InteractiveObjectDefinition[];
   private readonly stateMap = new Map<string, string>();
+  private readonly metricsMap = new Map<string, ToiletObjectMetrics>();
   private readonly markerMap = new Map<string, Phaser.GameObjects.Arc>();
   private readonly labelMap = new Map<string, Phaser.GameObjects.Text>();
   private currentNearby: NearbyObjectInfo | null = null;
+
+  private stamina = 100;
+  private reputation = 70;
+  private completedTasksCount = 0;
 
   constructor(
     scene: Phaser.Scene,
@@ -28,9 +137,22 @@ export class ObjectInteractionSystem {
     this.objects = objects;
 
     for (const obj of objects) {
-      this.stateMap.set(obj.id, obj.defaultStateLabel);
-      this.createVisualMarkers(obj);
+      const metrics = createDefaultMetrics(obj.initialMetrics);
+      this.metricsMap.set(obj.id, metrics);
+
+      const initialState =
+        obj.kind === "TOILET_STALL" ||
+        obj.kind === "SINK_STATION" ||
+        obj.kind === "TRASH_BIN" ||
+        obj.kind === "SUPPLY_DISPENSER"
+          ? summarizeObjectState(obj, metrics)
+          : obj.defaultStateLabel;
+
+      this.stateMap.set(obj.id, initialState);
+      this.createVisualMarkers(obj, initialState);
     }
+
+    this.emitSummary();
   }
 
   public updateNearby(playerX: number, playerY: number): NearbyObjectInfo | null {
@@ -40,31 +162,48 @@ export class ObjectInteractionSystem {
       const dist = Phaser.Math.Distance.Between(playerX, playerY, obj.x, obj.y);
       const isWithin = dist <= obj.interactRadius;
       const ring = this.markerMap.get(obj.id);
+      const metrics =
+        this.metricsMap.get(obj.id) ?? createDefaultMetrics(obj.initialMetrics);
+
+      const needsAttention =
+        metrics.floorDirt >= 40 ||
+        metrics.toiletGrime >= 40 ||
+        metrics.sinkGrime >= 40 ||
+        metrics.trashFill >= 75 ||
+        metrics.soapLevel <= 25 ||
+        metrics.tissueLevel <= 25;
+
       if (ring) {
         ring.setStrokeStyle(
-          isWithin ? 2.5 : 1,
-          isWithin ? 0x38bdf8 : 0x94a3b8,
-          isWithin ? 0.95 : 0.35
+          isWithin ? 2.5 : 1.5,
+          isWithin ? 0x38bdf8 : needsAttention ? 0xf59e0b : 0x94a3b8,
+          isWithin ? 0.95 : needsAttention ? 0.75 : 0.35
         );
       }
 
       if (isWithin && (!best || dist < best.distancePx)) {
+        const stateLabel =
+          this.stateMap.get(obj.id) ?? summarizeObjectState(obj, metrics);
         best = {
           id: obj.id,
           kind: obj.kind,
           label: obj.label,
           zoneId: obj.zoneId,
-          stateLabel: this.stateMap.get(obj.id) ?? obj.defaultStateLabel,
+          stateLabel,
           distancePx: Math.round(dist),
+          metrics: { ...metrics },
+          availableActions: getAvailableActionsForObject(obj, metrics),
         };
       }
     }
 
-    const prevId = this.currentNearby?.id ?? null;
-    const nextId = best?.id ?? null;
+    const prevKey = this.currentNearby
+      ? `${this.currentNearby.id}:${this.currentNearby.stateLabel}`
+      : null;
+    const nextKey = best ? `${best.id}:${best.stateLabel}` : null;
     this.currentNearby = best;
 
-    if (prevId !== nextId) {
+    if (prevKey !== nextKey) {
       window.dispatchEvent(
         new CustomEvent<NearbyObjectInfo | null>("ttst:nearby-object", {
           detail: best,
@@ -73,6 +212,110 @@ export class ObjectInteractionSystem {
     }
 
     return best;
+  }
+
+  public performCleaningAction(
+    actionType: CleaningActionType
+  ): InteractionResultEvent | null {
+    if (!this.currentNearby) {
+      return null;
+    }
+
+    const target = this.objects.find(
+      (item) => item.id === this.currentNearby?.id
+    );
+    if (!target) {
+      return null;
+    }
+
+    const metrics =
+      this.metricsMap.get(target.id) ??
+      createDefaultMetrics(target.initialMetrics);
+
+    let message = "";
+    let staminaCost = 6;
+    let repGain = 2;
+
+    switch (actionType) {
+      case "MOP_FLOOR": {
+        metrics.floorDirt = Math.max(0, metrics.floorDirt - 55);
+        staminaCost = 7;
+        repGain = 2;
+        message = `Mengepel lantai di ${target.label} (kotor lantai tersisa ${metrics.floorDirt}%).`;
+        break;
+      }
+      case "SCRUB_TOILET": {
+        metrics.toiletGrime = Math.max(0, metrics.toiletGrime - 65);
+        staminaCost = 9;
+        repGain = 3;
+        message = `Menyikat kloset di ${target.label} (kerak kloset tersisa ${metrics.toiletGrime}%).`;
+        break;
+      }
+      case "CLEAN_SINK": {
+        metrics.sinkGrime = Math.max(0, metrics.sinkGrime - 60);
+        staminaCost = 6;
+        repGain = 2;
+        message = `Membersihkan wastafel di ${target.label} (noda wastafel tersisa ${metrics.sinkGrime}%).`;
+        break;
+      }
+      case "EMPTY_TRASH": {
+        metrics.trashFill = 0;
+        staminaCost = 5;
+        repGain = 2;
+        message = `Mengganti kantong sampah di ${target.label} (tempat sampah kini kosong).`;
+        break;
+      }
+      case "REFILL_SUPPLIES": {
+        metrics.soapLevel = 100;
+        metrics.tissueLevel = 100;
+        staminaCost = 4;
+        repGain = 2;
+        message = `Mengisi ulang sabun & tisu pada ${target.label} hingga 100%.`;
+        break;
+      }
+    }
+
+    this.metricsMap.set(target.id, metrics);
+    this.stamina = Math.max(0, this.stamina - staminaCost);
+    this.reputation = Math.min(100, this.reputation + repGain);
+    this.completedTasksCount += 1;
+
+    const nextState = summarizeObjectState(target, metrics);
+    this.stateMap.set(target.id, nextState);
+    this.updateVisualForObject(target, nextState, metrics);
+    this.spawnFeedbackBurst(target.x, target.y, actionType);
+
+    const updatedNearby: NearbyObjectInfo = {
+      ...this.currentNearby,
+      stateLabel: nextState,
+      metrics: { ...metrics },
+      availableActions: getAvailableActionsForObject(target, metrics),
+    };
+    this.currentNearby = updatedNearby;
+
+    window.dispatchEvent(
+      new CustomEvent<NearbyObjectInfo | null>("ttst:nearby-object", {
+        detail: updatedNearby,
+      })
+    );
+
+    const eventPayload: InteractionResultEvent = {
+      objectId: target.id,
+      label: target.label,
+      stateLabel: nextState,
+      actionType,
+      message,
+      timestampIso: new Date().toISOString(),
+    };
+
+    window.dispatchEvent(
+      new CustomEvent<InteractionResultEvent>("ttst:interaction-result", {
+        detail: eventPayload,
+      })
+    );
+
+    this.emitSummary();
+    return eventPayload;
   }
 
   public triggerInteraction(): InteractionResultEvent | null {
@@ -87,6 +330,15 @@ export class ObjectInteractionSystem {
       return null;
     }
 
+    const metrics =
+      this.metricsMap.get(target.id) ??
+      createDefaultMetrics(target.initialMetrics);
+    const actions = getAvailableActionsForObject(target, metrics);
+
+    if (actions.length > 0) {
+      return this.performCleaningAction(actions[0]);
+    }
+
     const prevState =
       this.stateMap.get(target.id) ?? target.defaultStateLabel;
     let nextState = prevState;
@@ -94,17 +346,23 @@ export class ObjectInteractionSystem {
 
     switch (target.kind) {
       case "TOILET_STALL": {
-        nextState =
-          prevState === "Siap Dipakai" ? "Diperiksa Petugas" : "Siap Dipakai";
-        message = `${target.label}: status kini "${nextState}".`;
+        nextState = "Bilik Terawat & Bersih";
+        message = `${target.label} dalam kondisi bersih dan siap pakai.`;
         break;
       }
       case "SINK_STATION": {
-        nextState =
-          prevState === "Sabun & Air Aktif"
-            ? "Wastafel Dicek"
-            : "Sabun & Air Aktif";
-        message = `${target.label} diperiksa (${nextState}).`;
+        nextState = "Wastafel & Sabun Siap";
+        message = `${target.label} sudah bersih dan sabun terisi penuh.`;
+        break;
+      }
+      case "TRASH_BIN": {
+        nextState = "Kosong (Kantong Baru)";
+        message = `${target.label} sudah kosong.`;
+        break;
+      }
+      case "SUPPLY_DISPENSER": {
+        nextState = "Sabun 100% · Tisu 100%";
+        message = `Stok sabun dan tisu di ${target.label} sudah penuh.`;
         break;
       }
       case "CASHIER_DESK": {
@@ -136,10 +394,7 @@ export class ObjectInteractionSystem {
     }
 
     this.stateMap.set(target.id, nextState);
-    const labelText = this.labelMap.get(target.id);
-    if (labelText) {
-      labelText.setText(`${target.label} [${nextState}]`);
-    }
+    this.updateVisualForObject(target, nextState, metrics);
 
     const eventPayload: InteractionResultEvent = {
       objectId: target.id,
@@ -147,11 +402,6 @@ export class ObjectInteractionSystem {
       stateLabel: nextState,
       message,
       timestampIso: new Date().toISOString(),
-    };
-
-    this.currentNearby = {
-      ...this.currentNearby,
-      stateLabel: nextState,
     };
 
     window.dispatchEvent(
@@ -170,22 +420,108 @@ export class ObjectInteractionSystem {
     this.labelMap.clear();
   }
 
-  private createVisualMarkers(obj: InteractiveObjectDefinition): void {
-    const ring = this.scene.add.circle(obj.x, obj.y, 16, 0x38bdf8, 0.14);
-    ring.setStrokeStyle(1, 0x94a3b8, 0.35);
+  private createVisualMarkers(
+    obj: InteractiveObjectDefinition,
+    initialState: string
+  ): void {
+    const ring = this.scene.add.circle(obj.x, obj.y, 17, 0x38bdf8, 0.14);
+    ring.setStrokeStyle(1.5, 0x94a3b8, 0.4);
     ring.setDepth(5);
     this.markerMap.set(obj.id, ring);
 
     const text = this.scene.add
-      .text(obj.x, obj.y - 22, `${obj.label} [${obj.defaultStateLabel}]`, {
+      .text(obj.x, obj.y - 24, `${obj.label}\n[${initialState}]`, {
         fontFamily: "monospace",
         fontSize: "10px",
-        color: "#e2e8f0",
-        backgroundColor: "#0f172a99",
+        color: "#f8fafc",
+        backgroundColor: "#0f172abb",
         padding: { x: 4, y: 2 },
+        align: "center",
       })
       .setOrigin(0.5)
       .setDepth(6);
     this.labelMap.set(obj.id, text);
+  }
+
+  private updateVisualForObject(
+    obj: InteractiveObjectDefinition,
+    nextState: string,
+    metrics: ToiletObjectMetrics
+  ): void {
+    const labelText = this.labelMap.get(obj.id);
+    if (labelText) {
+      labelText.setText(`${obj.label}\n[${nextState}]`);
+    }
+
+    const ring = this.markerMap.get(obj.id);
+    if (ring) {
+      const dirtSeverity = Math.max(
+        metrics.floorDirt,
+        metrics.toiletGrime,
+        metrics.sinkGrime,
+        metrics.trashFill
+      );
+      ring.setFillStyle(
+        dirtSeverity >= 45 ? 0xf59e0b : 0x10b981,
+        0.2
+      );
+    }
+  }
+
+  private spawnFeedbackBurst(
+    x: number,
+    y: number,
+    actionType: CleaningActionType
+  ): void {
+    const colorMap: Record<CleaningActionType, number> = {
+      MOP_FLOOR: 0x38bdf8,
+      SCRUB_TOILET: 0x34d399,
+      CLEAN_SINK: 0x67e8f9,
+      EMPTY_TRASH: 0xfbbf24,
+      REFILL_SUPPLIES: 0xa78bfa,
+    };
+
+    const pulse = this.scene.add.circle(x, y, 10, colorMap[actionType], 0.55);
+    pulse.setDepth(9);
+
+    this.scene.tweens.add({
+      targets: pulse,
+      radius: 30,
+      alpha: 0,
+      duration: 380,
+      ease: "Quad.easeOut",
+      onComplete: () => {
+        pulse.destroy();
+      },
+    });
+  }
+
+  private emitSummary(): void {
+    let totalScore = 0;
+    let count = 0;
+
+    this.metricsMap.forEach((m) => {
+      const avgDirt = (m.floorDirt + m.toiletGrime + m.sinkGrime + m.trashFill) / 4;
+      const avgSupply = (m.soapLevel + m.tissueLevel) / 2;
+      const itemScore = Math.max(
+        0,
+        Math.min(100, Math.round(100 - avgDirt * 0.75 - (100 - avgSupply) * 0.25))
+      );
+      totalScore += itemScore;
+      count += 1;
+    });
+
+    const summary: ToiletGameplaySummary = {
+      overallCleanliness: count > 0 ? Math.round(totalScore / count) : 100,
+      stamina: this.stamina,
+      reputation: this.reputation,
+      completedTasksCount: this.completedTasksCount,
+    };
+
+    window.dispatchEvent(
+      new CustomEvent<ToiletGameplaySummary>("ttst:toilet-summary", {
+        detail: summary,
+      })
+    );
   }
 }
