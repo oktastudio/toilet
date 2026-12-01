@@ -1,130 +1,78 @@
-"use client";
-
-import React, { useCallback, useState } from "react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
-import type { SceneFoundationSnapshot } from "@/game/scenes/FoundationBootScene";
+import { ECONOMY_CONFIG, formatRupiah } from "@/config/economy.config";
+import { PLACEHOLDER_ASSET_MANIFEST } from "@/game/config/placeholders.config";
 
-const PhaserGameContainer = dynamic(
-  () =>
-    import("@/game/PhaserGameContainer").then(
-      (mod) => mod.PhaserGameContainer
-    ),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-full w-full items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-xs text-slate-300">
-        Memuat mesin game Phaser 3...
-      </div>
-    ),
-  }
-);
-
-export default function GameFoundationPage() {
-  const [snapshot, setSnapshot] = useState<SceneFoundationSnapshot | null>(
-    null
-  );
-
-  const handleSceneReady = useCallback((nextSnapshot: SceneFoundationSnapshot) => {
-    setSnapshot(nextSnapshot);
-  }, []);
-
-  const dispatchTouchDirection = (x: number, y: number) => {
-    if (typeof window === "undefined") {
-      return;
-    }
-    window.dispatchEvent(
-      new CustomEvent("ttst:touch-move", {
-        detail: { x, y },
-      })
-    );
-  };
-
+export default function HomePage() {
   return (
-    <div className="safe-area-pad flex min-h-dvh flex-col gap-3 bg-slate-950 text-slate-50">
-      <header className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900 px-4 py-2.5">
-        <div>
-          <h1 className="text-sm font-bold tracking-wide text-white sm:text-base">
-            TOILET TYCOON: SHIFT TERAKHIR — TAHAP 02: DUNIA SPBU
-          </h1>
-          <p className="text-xs text-slate-300">
-            Zona:{" "}
-            <span className="font-semibold text-sky-400">
-              {snapshot?.activeZoneLabel ?? "Memuat..."}
-            </span>{" "}
-            · Posisi: ({snapshot?.playerX ?? 0}, {snapshot?.playerY ?? 0}) ·
-            Collider: {snapshot?.obstacleCount ?? 0} · Zoom:{" "}
-            {snapshot?.cameraZoom ?? 1}x
+    <main className="safe-area-pad mx-auto flex min-h-dvh max-w-4xl flex-col justify-between gap-6 py-6">
+      <header className="space-y-2 border-b border-slate-800 pb-4">
+        <p className="text-xs font-semibold tracking-widest text-sky-400 uppercase">
+          Tahap 02 · Dunia SPBU & Collision
+        </p>
+        <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+          TOILET TYCOON: SHIFT TERAKHIR
+        </h1>
+        <p className="text-sm text-slate-300">
+          Simulasi penjaga toilet SPBU Indonesia berbasis Next.js App Router,
+          TypeScript, dan Phaser 3 untuk perangkat mobile maupun desktop.
+        </p>
+      </header>
+
+      <section className="grid gap-4 sm:grid-cols-3">
+        <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+          <p className="text-xs text-slate-400">Tarif Dasar Toilet</p>
+          <p className="mt-1 text-xl font-bold text-emerald-400">
+            {formatRupiah(ECONOMY_CONFIG.toiletTariffIdr)}
+          </p>
+          <p className="mt-1 text-xs text-slate-400">
+            Dapat dikonfigurasi di economy.config.ts
           </p>
         </div>
 
-        <Link
-          href="/"
-          className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
-        >
-          Beranda
-        </Link>
-      </header>
+        <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+          <p className="text-xs text-slate-400">Saldo Awal & Tabungan</p>
+          <p className="mt-1 text-xl font-bold text-sky-400">
+            {formatRupiah(ECONOMY_CONFIG.startingCashIdr)}
+          </p>
+          <p className="mt-1 text-xs text-slate-400">
+            Tabungan: {formatRupiah(ECONOMY_CONFIG.startingSavingsIdr)}
+          </p>
+        </div>
 
-      <main className="relative h-[58dvh] min-h-[340px] w-full flex-1">
-        <PhaserGameContainer onSceneReady={handleSceneReady} />
-      </main>
-
-      <section
-        aria-label="Kontrol Gerak Sentuh"
-        className="flex items-center justify-between gap-4 rounded-xl border border-slate-800 bg-slate-900 p-3"
-      >
-        <p className="text-xs text-slate-300">
-          Gunakan WASD / Panah pada keyboard atau tombol arah sentuh untuk
-          menjelajahi toilet, kasir, gudang, ruang petugas, warung, parkir, dan
-          kanopi SPBU dengan deteksi tabrakan.
-        </p>
-
-        <div className="grid grid-cols-3 gap-1.5 select-none">
-          <div />
-          <button
-            type="button"
-            onPointerDown={() => dispatchTouchDirection(0, -1)}
-            onPointerUp={() => dispatchTouchDirection(0, 0)}
-            onPointerLeave={() => dispatchTouchDirection(0, 0)}
-            onPointerCancel={() => dispatchTouchDirection(0, 0)}
-            className="h-11 w-11 rounded-lg bg-slate-800 text-xs font-bold text-white active:bg-sky-500 active:text-slate-950"
-          >
-            ATAS
-          </button>
-          <div />
-          <button
-            type="button"
-            onPointerDown={() => dispatchTouchDirection(-1, 0)}
-            onPointerUp={() => dispatchTouchDirection(0, 0)}
-            onPointerLeave={() => dispatchTouchDirection(0, 0)}
-            onPointerCancel={() => dispatchTouchDirection(0, 0)}
-            className="h-11 w-11 rounded-lg bg-slate-800 text-xs font-bold text-white active:bg-sky-500 active:text-slate-950"
-          >
-            KIRI
-          </button>
-          <button
-            type="button"
-            onPointerDown={() => dispatchTouchDirection(0, 1)}
-            onPointerUp={() => dispatchTouchDirection(0, 0)}
-            onPointerLeave={() => dispatchTouchDirection(0, 0)}
-            onPointerCancel={() => dispatchTouchDirection(0, 0)}
-            className="h-11 w-11 rounded-lg bg-slate-800 text-xs font-bold text-white active:bg-sky-500 active:text-slate-950"
-          >
-            BAWAH
-          </button>
-          <button
-            type="button"
-            onPointerDown={() => dispatchTouchDirection(1, 0)}
-            onPointerUp={() => dispatchTouchDirection(0, 0)}
-            onPointerLeave={() => dispatchTouchDirection(0, 0)}
-            onPointerCancel={() => dispatchTouchDirection(0, 0)}
-            className="h-11 w-11 rounded-lg bg-slate-800 text-xs font-bold text-white active:bg-sky-500 active:text-slate-950"
-          >
-            KANAN
-          </button>
+        <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+          <p className="text-xs text-slate-400">Aset Placeholder Terdaftar</p>
+          <p className="mt-1 text-xl font-bold text-amber-400">
+            {PLACEHOLDER_ASSET_MANIFEST.length} Slot Aset
+          </p>
+          <p className="mt-1 text-xs text-slate-400">
+            Siap diganti aset final tanpa ubah kode
+          </p>
         </div>
       </section>
-    </div>
+
+      <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+        <h2 className="text-sm font-semibold text-white">
+          Status Pengembangan Tahap 02
+        </h2>
+        <ul className="mt-2 space-y-1.5 text-sm text-slate-300">
+          <li>Peta kompleks SPBU: jalan raya, parkir motor/mobil, kanopi SPBU, toilet umum, kasir, gudang, ruang petugas, dan warung kecil</li>
+          <li>Deteksi zona aktif real-time dan kamera mengikuti karakter dengan zoom adaptif</li>
+          <li>Collision fisik Arcade Physics pada dinding, sekat, meja, dan dispenser BBM</li>
+          <li>Dukungan PWA dan kontrol sentuh + keyboard</li>
+        </ul>
+      </section>
+
+      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-4">
+        <Link
+          href="/game"
+          className="inline-flex items-center justify-center rounded-lg bg-sky-500 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-sky-400"
+        >
+          Masuk ke Dunia SPBU (/game)
+        </Link>
+        <span className="text-xs text-slate-400">
+          Tahap 02 · Siap Diverifikasi di Vercel
+        </span>
+      </footer>
+    </main>
   );
 }
