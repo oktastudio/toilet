@@ -1,0 +1,106 @@
+"use client";
+
+import React, { useCallback, useState } from "react";
+import Link from "next/link";
+import { PhaserGameContainer } from "@/game/PhaserGameContainer";
+import { SceneFoundationSnapshot } from "@/game/scenes/FoundationBootScene";
+
+export default function GameFoundationPage() {
+  const [snapshot, setSnapshot] = useState<SceneFoundationSnapshot | null>(
+    null
+  );
+
+  const handleSceneReady = useCallback((nextSnapshot: SceneFoundationSnapshot) => {
+    setSnapshot(nextSnapshot);
+  }, []);
+
+  const dispatchTouchDirection = (x: number, y: number) => {
+    window.dispatchEvent(
+      new CustomEvent("ttst:touch-move", {
+        detail: { x, y },
+      })
+    );
+  };
+
+  return (
+    <div className="safe-area-pad flex min-h-dvh flex-col gap-3 bg-slate-950 text-slate-50">
+      <header className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900 px-4 py-2.5">
+        <div>
+          <h1 className="text-sm font-bold tracking-wide text-white sm:text-base">
+            TOILET TYCOON: SHIFT TERAKHIR — FONDASI DUNIA
+          </h1>
+          <p className="text-xs text-slate-400">
+            Scene: {snapshot?.sceneKey ?? "Memuat..."} · Placeholder:{" "}
+            {snapshot?.placeholderCount ?? 0} item
+          </p>
+        </div>
+
+        <Link
+          href="/"
+          className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
+        >
+          Beranda
+        </Link>
+      </header>
+
+      <main className="relative h-[58dvh] min-h-[320px] w-full flex-1">
+        <PhaserGameContainer onSceneReady={handleSceneReady} />
+      </main>
+
+      <section
+        aria-label="Kontrol Gerak Sentuh"
+        className="flex items-center justify-between gap-4 rounded-xl border border-slate-800 bg-slate-900 p-3"
+      >
+        <p className="text-xs text-slate-300">
+          Gunakan WASD / Panah pada keyboard atau tombol arah sentuh untuk menguji
+          pergerakan karakter placeholder.
+        </p>
+
+        <div className="grid grid-cols-3 gap-1.5 select-none">
+          <div />
+          <button
+            type="button"
+            onPointerDown={() => dispatchTouchDirection(0, -1)}
+            onPointerUp={() => dispatchTouchDirection(0, 0)}
+            onPointerLeave={() => dispatchTouchDirection(0, 0)}
+            onPointerCancel={() => dispatchTouchDirection(0, 0)}
+            className="h-11 w-11 rounded-lg bg-slate-800 text-xs font-bold text-white active:bg-sky-500 active:text-slate-950"
+          >
+            ATAS
+          </button>
+          <div />
+          <button
+            type="button"
+            onPointerDown={() => dispatchTouchDirection(-1, 0)}
+            onPointerUp={() => dispatchTouchDirection(0, 0)}
+            onPointerLeave={() => dispatchTouchDirection(0, 0)}
+            onPointerCancel={() => dispatchTouchDirection(0, 0)}
+            className="h-11 w-11 rounded-lg bg-slate-800 text-xs font-bold text-white active:bg-sky-500 active:text-slate-950"
+          >
+            KIRI
+          </button>
+          <button
+            type="button"
+            onPointerDown={() => dispatchTouchDirection(0, 1)}
+            onPointerUp={() => dispatchTouchDirection(0, 0)}
+            onPointerLeave={() => dispatchTouchDirection(0, 0)}
+            onPointerCancel={() => dispatchTouchDirection(0, 0)}
+            className="h-11 w-11 rounded-lg bg-slate-800 text-xs font-bold text-white active:bg-sky-500 active:text-slate-950"
+          >
+            BAWAH
+          </button>
+          <button
+            type="button"
+            onPointerDown={() => dispatchTouchDirection(1, 0)}
+            onPointerUp={() => dispatchTouchDirection(0, 0)}
+            onPointerLeave={() => dispatchTouchDirection(0, 0)}
+            onPointerCancel={() => dispatchTouchDirection(0, 0)}
+            className="h-11 w-11 rounded-lg bg-slate-800 text-xs font-bold text-white active:bg-sky-500 active:text-slate-950"
+          >
+            KANAN
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
