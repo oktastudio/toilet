@@ -8,6 +8,7 @@ import {
   SPBU_ZONES,
 } from "@/game/config/spbuWorld.config";
 import { PlayerCharacter } from "@/game/entities/PlayerCharacter";
+import { EconomyInventorySystem } from "@/game/systems/EconomyInventorySystem";
 import { ObjectInteractionSystem } from "@/game/systems/ObjectInteractionSystem";
 import { TimeAndEventSystem } from "@/game/systems/TimeAndEventSystem";
 import { VisitorAiSystem } from "@/game/systems/VisitorAiSystem";
@@ -15,6 +16,7 @@ import {
   CleaningActionType,
   FacingDirection,
   RandomEventKind,
+  RepairTargetOption,
   ZoneId,
 } from "@/types/game.types";
 
@@ -36,6 +38,7 @@ export interface SceneFoundationSnapshot {
 
 export class FoundationBootScene extends Phaser.Scene {
   private player: PlayerCharacter | null = null;
+  private economySystem: EconomyInventorySystem | null = null;
   private interactionSystem: ObjectInteractionSystem | null = null;
   private timeAndEventSystem: TimeAndEventSystem | null = null;
   private visitorAiSystem: VisitorAiSystem | null = null;
@@ -254,9 +257,12 @@ export class FoundationBootScene extends Phaser.Scene {
       this.physics.add.collider(this.player.sprite, this.obstacleGroup);
     }
 
+    this.economySystem = new EconomyInventorySystem();
+
     this.interactionSystem = new ObjectInteractionSystem(
       this,
-      SPBU_INTERACTIVE_OBJECTS
+      SPBU_INTERACTIVE_OBJECTS,
+      this.economySystem
     );
     this.interactionSystem.updateNearby(this.player.x, this.player.y);
 
@@ -268,7 +274,8 @@ export class FoundationBootScene extends Phaser.Scene {
     this.visitorAiSystem = new VisitorAiSystem(
       this,
       this.interactionSystem,
-      this.timeAndEventSystem
+      this.timeAndEventSystem,
+      this.economySystem
     );
   }
 
@@ -362,6 +369,49 @@ export class FoundationBootScene extends Phaser.Scene {
       this.timeAndEventSystem?.triggerRandomEventNow(customEvent.detail?.kind);
     };
 
+    const handleBuySupplier = (event: Event) => {
+      const customEvent = event as CustomEvent<{
+        optionId: string;
+        fundSource?: "CASH" | "PERSONAL";
+      }>;
+      if (customEvent.detail?.optionId) {
+        this.economySystem?.buySupplierPackage(
+          customEvent.detail.optionId,
+          customEvent.detail.fundSource ?? "CASH"
+        );
+      }
+    };
+
+    const handleRepairAction = (event: Event) => {
+      const customEvent = event as CustomEvent<{
+        targetId: RepairTargetOption["id"];
+        fundSource?: "CASH" | "PERSONAL";
+      }>;
+      if (customEvent.detail?.targetId) {
+        const result = this.economySystem?.executeRepair(
+          customEvent.detail.targetId,
+          customEvent.detail.fundSource ?? "CASH"
+        );
+        if (result?.ok) {
+          this.interactionSystem?.applyRepairRelief(customEvent.detail.targetId);
+        }
+      }
+    };
+
+    const handlePayWage = (event: Event) => {
+      const customEvent = event as CustomEvent<{
+        fundSource?: "CASH" | "PERSONAL";
+      }>;
+      this.economySystem?.payShiftWage(customEvent.detail?.fundSource ?? "CASH");
+    };
+
+    const handleTransferPersonal = (event: Event) => {
+      const customEvent = event as CustomEvent<{ amountIdr: number }>;
+      if (typeof customEvent.detail?.amountIdr === "number") {
+        this.economySystem?.transferCashToPersonal(customEvent.detail.amountIdr);
+      }
+    };
+
     const handleResize = () => {
       this.applyResponsiveZoom();
       this.updateZoneAndSnapshot(true);
@@ -373,6 +423,10 @@ export class FoundationBootScene extends Phaser.Scene {
     window.addEventListener("ttst:set-time-scale", handleTimeScale);
     window.addEventListener("ttst:next-shift", handleNextShift);
     window.addEventListener("ttst:trigger-event", handleTriggerRandomEvent);
+    window.addEventListener("ttst:buy-supplier", handleBuySupplier);
+    window.addEventListener("ttst:repair-action", handleRepairAction);
+    window.addEventListener("ttst:pay-wage", handlePayWage);
+    window.addEventListener("ttst:transfer-personal", handleTransferPersonal);
     this.scale.on("resize", handleResize);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -382,6 +436,10 @@ export class FoundationBootScene extends Phaser.Scene {
       window.removeEventListener("ttst:set-time-scale", handleTimeScale);
       window.removeEventListener("ttst:next-shift", handleNextShift);
       window.removeEventListener("ttst:trigger-event", handleTriggerRandomEvent);
+      window.removeEventListener("ttst:buy-supplier", handleBuySupplier);
+      window.removeEventListener("ttst:repair-action", handleRepairAction);
+      window.removeEventListener("ttst:pay-wage", handlePayWage);
+      window.removeEventListener("ttst:transfer-personal", handleTransferPersonal);
       this.scale.off("resize", handleResize);
       this.visitorAiSystem?.destroy();
       this.timeAndEventSystem?.destroy();
