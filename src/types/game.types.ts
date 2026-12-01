@@ -188,6 +188,26 @@ export interface CloudSyncSummary {
   autoSyncEnabled: boolean;
 }
 
+export interface AchievementStatusItem {
+  id: string;
+  title: string;
+  description: string;
+  unlocked: boolean;
+  progressLabel: string;
+}
+
+export interface ProgressionSummary {
+  level: number;
+  xp: number;
+  nextLevelXp: number;
+  reputation: number;
+  careerTitle: string;
+  nextCareerTitle: string | null;
+  unlockedAchievementsCount: number;
+  totalAchievementsCount: number;
+  achievements: AchievementStatusItem[];
+}
+
 export type ZoneId =
   | "SPBU_KANOPI"
   | "TOILET_UMUM"
@@ -285,7 +305,8 @@ export interface FoundationStatus {
     | "TAHAP_05_NPC_PENGUNJUNG"
     | "TAHAP_06_WAKTU_DAN_KEJADIAN"
     | "TAHAP_07_EKONOMI_DAN_INVENTORY"
-    | "TAHAP_08_FIREBASE";
+    | "TAHAP_08_FIREBASE"
+    | "TAHAP_09_PROGRESI_DAN_UI";
   phaserReady: boolean;
   pwaSupported: boolean;
   activeZone: ZoneId;
