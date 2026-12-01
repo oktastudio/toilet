@@ -15,11 +15,21 @@ import {
   SHIFT_WAGE_IDR,
   SUPPLIER_ORDER_OPTIONS,
 } from "@/config/economyInventory.config";
+import {
+  registerWithEmailAccount,
+  signInGuestAnonymous,
+  signInWithEmailAccount,
+  signOutFirebaseAccount,
+  subscribeFirebaseAuth,
+} from "@/lib/firebase/auth.service";
+import { isFirebaseConfigured } from "@/lib/firebase/client";
 import type { SceneFoundationSnapshot } from "@/game/scenes/FoundationBootScene";
 import type { InteractionResultEvent } from "@/game/systems/ObjectInteractionSystem";
 import type {
   CleaningActionType,
+  CloudSyncSummary,
   EconomyAndInventorySummary,
+  FirebaseAuthSummary,
   NearbyObjectInfo,
   RepairTargetOption,
   TimeAndWorldSummary,
@@ -54,6 +64,24 @@ export default function GameFoundationPage() {
   const [lastInteraction, setLastInteraction] =
     useState<InteractionResultEvent | null>(null);
   const [fundSource, setFundSource] = useState<"CASH" | "PERSONAL">("CASH");
+
+  const [authSummary, setAuthSummary] = useState<FirebaseAuthSummary>({
+    configured: false,
+    uid: null,
+    email: null,
+    isAnonymous: false,
+    loading: true,
+  });
+  const [emailInput, setEmailInput] = useState("");
+  const [passwordInput, setPasswordInput] = useState("");
+  const [authMessage, setAuthMessage] = useState<string | null>(null);
+
+  const [cloudSync, setCloudSync] = useState<CloudSyncSummary>({
+    status: "IDLE",
+    lastSyncedAtIso: null,
+    lastErrorMessage: null,
+    autoSyncEnabled: true,
+  });
 
   const [summary, setSummary] = useState<ToiletGameplaySummary>({
     overallCleanliness: 65,
@@ -106,6 +134,18 @@ export default function GameFoundationPage() {
       return;
     }
 
+    const configured = isFirebaseConfigured();
+    setAuthSummary((prev) => ({ ...prev, configured, loading: configured }));
+
+    const unsubAuth = subscribeFirebaseAuth((nextAuth) => {
+      setAuthSummary(nextAuth);
+      window.dispatchEvent(
+        new CustomEvent("ttst:firebase-auth-context", {
+          detail: { uid: nextAuth.uid, configured: nextAuth.configured },
+        })
+      );
+    });
+
     const onNearby = (event: Event) => {
       const customEvent = event as CustomEvent<NearbyObjectInfo | null>;
       setNearbyObject(customEvent.detail ?? null);
@@ -146,22 +186,84 @@ export default function GameFoundationPage() {
       }
     };
 
+    const onCloudSync = (event: Event) => {
+      const customEvent = event as CustomEvent<CloudSyncSummary>;
+      if (customEvent.detail) {
+        setCloudSync(customEvent.detail);
+      }
+    };
+
     window.addEventListener("ttst:nearby-object", onNearby);
     window.addEventListener("ttst:interaction-result", onInteractionResult);
     window.addEventListener("ttst:toilet-summary", onSummary);
     window.addEventListener("ttst:visitor-summary", onVisitorSummary);
     window.addEventListener("ttst:time-summary", onTimeSummary);
     window.addEventListener("ttst:economy-summary", onEconomySummary);
+    window.addEventListener("ttst:cloud-sync-summary", onCloudSync);
 
     return () => {
+      if (unsubAuth) {
+        unsubAuth();
+      }
       window.removeEventListener("ttst:nearby-object", onNearby);
       window.removeEventListener("ttst:interaction-result", onInteractionResult);
       window.removeEventListener("ttst:toilet-summary", onSummary);
       window.removeEventListener("ttst:visitor-summary", onVisitorSummary);
       window.removeEventListener("ttst:time-summary", onTimeSummary);
       window.removeEventListener("ttst:economy-summary", onEconomySummary);
+      window.removeEventListener("ttst:cloud-sync-summary", onCloudSync);
     };
   }, []);
+
+  const handleGuestSignIn = async () => {
+    try {
+      setAuthMessage(null);
+      const res = await signInGuestAnonymous();
+      setAuthSummary(res);
+      setAuthMessage("Masuk sebagai tamu anonim berhasil.");
+    } catch (err) {
+      setAuthMessage(
+        err instanceof Error ? err.message : "Gagal masuk tamu anonim."
+      );
+    }
+  };
+
+  const handleEmailSignIn = async () => {
+    try {
+      setAuthMessage(null);
+      const res = await signInWithEmailAccount(emailInput, passwordInput);
+      setAuthSummary(res);
+      setAuthMessage("Berhasil masuk dengan akun email.");
+    } catch (err) {
+      setAuthMessage(
+        err instanceof Error ? err.message : "Gagal masuk email."
+      );
+    }
+  };
+
+  const handleEmailRegister = async () => {
+    try {
+      setAuthMessage(null);
+      const res = await registerWithEmailAccount(emailInput, passwordInput);
+      setAuthSummary(res);
+      setAuthMessage("Akun email berhasil didaftarkan.");
+    } catch (err) {
+      setAuthMessage(
+        err instanceof Error ? err.message : "Gagal mendaftar akun."
+      );
+    }
+  };
+
+  const handleSignOut = async () => {
+    try {
+      setAuthMessage(null);
+      const res = await signOutFirebaseAccount();
+      setAuthSummary(res);
+      setAuthMessage("Keluar dari sesi akun.");
+    } catch (err) {
+      setAuthMessage(err instanceof Error ? err.message : "Gagal keluar.");
+    }
+  };
 
   const dispatchMoveVector = useCallback((x: number, y: number) => {
     if (typeof window === "undefined") {
@@ -271,12 +373,37 @@ export default function GameFoundationPage() {
     );
   }, []);
 
+  const dispatchSyncNow = useCallback(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    window.dispatchEvent(new CustomEvent("ttst:cloud-sync-now"));
+  }, []);
+
+  const dispatchLoadSave = useCallback(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    window.dispatchEvent(new CustomEvent("ttst:cloud-load-save"));
+  }, []);
+
+  const dispatchToggleAutoSync = useCallback(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    window.dispatchEvent(
+      new CustomEvent("ttst:cloud-toggle-auto", {
+        detail: { enabled: !cloudSync.autoSyncEnabled },
+      })
+    );
+  }, [cloudSync.autoSyncEnabled]);
+
   return (
     <div className="ttst-shell safe-area-pad flex min-h-dvh flex-col gap-2.5 bg-slate-950 text-slate-50">
       <header className="ttst-card flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900 px-4 py-2.5">
         <div className="space-y-0.5">
           <h1 className="text-sm font-bold tracking-wide text-white sm:text-base">
-            TOILET TYCOON: SHIFT TERAKHIR — TAHAP 07: EKONOMI & INVENTORY
+            TOILET TYCOON: SHIFT TERAKHIR — TAHAP 08: FIREBASE
           </h1>
           <p className="text-xs text-slate-300">
             <span className="font-semibold text-amber-300">
@@ -295,9 +422,8 @@ export default function GameFoundationPage() {
             <span className="font-semibold text-sky-400">
               {formatRupiah(economySummary.personalMoneyIdr)}
             </span>{" "}
-            · Tip: {formatRupiah(economySummary.totalTipsIdr)} · Kebersihan:{" "}
-            {summary.overallCleanliness}% · Stamina: {summary.stamina}% ·
-            Reputasi: {summary.reputation}
+            · Kebersihan: {summary.overallCleanliness}% · Stamina:{" "}
+            {summary.stamina}% · Reputasi: {summary.reputation}
           </p>
         </div>
 
@@ -366,12 +492,12 @@ export default function GameFoundationPage() {
         <p className="text-slate-300">
           Antrean: {visitorSummary.queueLength} · Terlayani:{" "}
           {visitorSummary.servedCount} · Komplain:{" "}
-          {visitorSummary.complaintCount} · Masuk:{" "}
-          {formatRupiah(visitorSummary.earnedIdr)}
+          {visitorSummary.complaintCount} · Tip:{" "}
+          {formatRupiah(visitorSummary.totalTipsIdr)}
         </p>
       </section>
 
-      <main className="relative h-[38dvh] min-h-[240px] w-full flex-1">
+      <main className="relative h-[36dvh] min-h-[230px] w-full flex-1">
         <PhaserGameContainer onSceneReady={handleSceneReady} />
       </main>
 
@@ -434,7 +560,7 @@ export default function GameFoundationPage() {
 
       <section
         aria-label="Inventory, Pemasok, Gaji & Perbaikan"
-        className="ttst-card space-y-2.5 rounded-xl border border-slate-800 bg-slate-900 p-3 text-xs"
+        className="ttst-card space-y-2 rounded-xl border border-slate-800 bg-slate-900 p-3 text-xs"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -523,15 +649,112 @@ export default function GameFoundationPage() {
             </button>
           ))}
         </div>
+      </section>
 
-        <p className="text-[11px] text-slate-400">
-          Buku Kas: {economySummary.lastLedgerMessage} · Belanja Pemasok:{" "}
-          {formatRupiah(economySummary.supplierSpendIdr)} · Biaya Perbaikan:{" "}
-          {formatRupiah(economySummary.repairSpendIdr)}
-          {economySummary.needsRepair && economySummary.repairReason
-            ? ` · Peringatan: ${economySummary.repairReason}`
-            : ""}
-        </p>
+      <section
+        aria-label="Firebase Authentication & Sinkronisasi Progres"
+        className="ttst-card space-y-2 rounded-xl border border-slate-800 bg-slate-900 p-3 text-xs"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="space-y-0.5">
+            <p className="font-bold text-slate-100">
+              Firebase Auth & Cloud Save ·{" "}
+              <span className="text-sky-400">
+                {authSummary.configured ? "ENV Terdeteksi" : "Mode Lokal/Belum Dikonfigurasi"}
+              </span>
+            </p>
+            <p className="text-[11px] text-slate-300">
+              Akun:{" "}
+              {authSummary.uid
+                ? `${authSummary.isAnonymous ? "Tamu" : authSummary.email ?? "Pengguna"} (${authSummary.uid.slice(0, 8)}...)`
+                : "Belum masuk"}{" "}
+              · Status Sync:{" "}
+              <span className="font-semibold text-emerald-300">
+                {cloudSync.status}
+              </span>
+              {cloudSync.lastSyncedAtIso
+                ? ` · Terakhir: ${new Date(cloudSync.lastSyncedAtIso).toLocaleTimeString("id-ID")}`
+                : ""}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleGuestSignIn}
+              className="rounded-md border border-emerald-400/50 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/25"
+            >
+              Masuk Tamu (Anonim)
+            </button>
+            <button
+              type="button"
+              onClick={dispatchSyncNow}
+              className="rounded-md border border-sky-400/50 bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/25"
+            >
+              Simpan & Sinkron Sekarang
+            </button>
+            <button
+              type="button"
+              onClick={dispatchLoadSave}
+              className="rounded-md border border-amber-400/50 bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/25"
+            >
+              Muat Simpanan
+            </button>
+            <button
+              type="button"
+              onClick={dispatchToggleAutoSync}
+              className="rounded-md border border-slate-600 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700"
+            >
+              Auto-Sync: {cloudSync.autoSyncEnabled ? "ON" : "OFF"}
+            </button>
+            {authSummary.uid ? (
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="rounded-md border border-rose-400/50 bg-rose-500/15 px-2.5 py-1 text-[11px] font-semibold text-rose-200 hover:bg-rose-500/25"
+              >
+                Keluar
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-800 pt-2">
+          <input
+            type="email"
+            value={emailInput}
+            onChange={(e) => setEmailInput(e.target.value)}
+            placeholder="Email akun..."
+            className="rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-100 placeholder:text-slate-500"
+          />
+          <input
+            type="password"
+            value={passwordInput}
+            onChange={(e) => setPasswordInput(e.target.value)}
+            placeholder="Password (min 6 karakter)..."
+            className="rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-100 placeholder:text-slate-500"
+          />
+          <button
+            type="button"
+            onClick={handleEmailSignIn}
+            className="rounded-md border border-slate-600 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-100 hover:bg-slate-700"
+          >
+            Masuk Email
+          </button>
+          <button
+            type="button"
+            onClick={handleEmailRegister}
+            className="rounded-md border border-purple-400/50 bg-purple-500/15 px-2.5 py-1 text-[11px] font-semibold text-purple-200 hover:bg-purple-500/25"
+          >
+            Daftar Email
+          </button>
+        </div>
+
+        {authMessage || cloudSync.lastErrorMessage ? (
+          <p className="text-[11px] text-amber-300">
+            {cloudSync.lastErrorMessage ?? authMessage}
+          </p>
+        ) : null}
       </section>
 
       <section
