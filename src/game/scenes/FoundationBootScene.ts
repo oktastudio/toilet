@@ -8,12 +8,18 @@ import {
   SPBU_ZONES,
 } from "@/game/config/spbuWorld.config";
 import { PlayerCharacter } from "@/game/entities/PlayerCharacter";
+import { CloudSaveSyncSystem } from "@/game/systems/CloudSaveSyncSystem";
 import { EconomyInventorySystem } from "@/game/systems/EconomyInventorySystem";
 import { ObjectInteractionSystem } from "@/game/systems/ObjectInteractionSystem";
-import { TimeAndEventSystem } from "@/game/systems/TimeAndEventSystem";
+import {
+  resolveShiftFromMinute,
+  resolveTimeOfDay,
+  TimeAndEventSystem,
+} from "@/game/systems/TimeAndEventSystem";
 import { VisitorAiSystem } from "@/game/systems/VisitorAiSystem";
 import {
   CleaningActionType,
+  CloudSavePayload,
   FacingDirection,
   RandomEventKind,
   RepairTargetOption,
@@ -42,6 +48,7 @@ export class FoundationBootScene extends Phaser.Scene {
   private interactionSystem: ObjectInteractionSystem | null = null;
   private timeAndEventSystem: TimeAndEventSystem | null = null;
   private visitorAiSystem: VisitorAiSystem | null = null;
+  private cloudSyncSystem: CloudSaveSyncSystem | null = null;
   private obstacleGroup: Phaser.Physics.Arcade.StaticGroup | null = null;
   private moveVector = { x: 0, y: 0 };
   private activeZoneId: ZoneId = "TOILET_UMUM";
@@ -125,6 +132,7 @@ export class FoundationBootScene extends Phaser.Scene {
     this.interactionSystem?.updateNearby(this.player.x, this.player.y);
     this.timeAndEventSystem?.update(delta);
     this.visitorAiSystem?.update(delta);
+    this.cloudSyncSystem?.update(delta);
 
     const stateChanged = moving !== this.lastMovingState;
     this.lastMovingState = moving;
@@ -277,6 +285,61 @@ export class FoundationBootScene extends Phaser.Scene {
       this.timeAndEventSystem,
       this.economySystem
     );
+
+    this.cloudSyncSystem = new CloudSaveSyncSystem();
+    this.cloudSyncSystem.registerPayloadBuilder(() =>
+      this.buildCurrentSavePayload()
+    );
+  }
+
+  private buildCurrentSavePayload(): Omit<
+    CloudSavePayload,
+    "uid" | "updatedAtIso"
+  > {
+    const px = this.player ? Math.round(this.player.x) : SPBU_WORLD_CONFIG.spawnPoint.x;
+    const py = this.player ? Math.round(this.player.y) : SPBU_WORLD_CONFIG.spawnPoint.y;
+    const facing = this.player ? this.player.getFacing() : "DOWN";
+    const resolved = resolveZoneAtPosition(px, py);
+
+    const minuteOfDay = 1260;
+    const day = 1;
+
+    return {
+      stage: "TAHAP_08_FIREBASE",
+      player: {
+        x: px,
+        y: py,
+        facing,
+        zoneId: resolved.zoneId,
+      },
+      world: {
+        day,
+        minuteOfDay,
+        shift: resolveShiftFromMinute(minuteOfDay),
+        timeOfDay: resolveTimeOfDay(minuteOfDay),
+        weather: this.timeAndEventSystem?.getWeather() ?? "CERAH",
+      },
+      vitals: {
+        overallCleanliness: 70,
+        stamina: this.interactionSystem?.getStamina() ?? 100,
+        reputation: this.interactionSystem?.getReputation() ?? 70,
+        completedTasksCount: 0,
+      },
+      visitors: {
+        servedCount: 0,
+        complaintCount: 0,
+        earnedIdr: 0,
+        totalTipsIdr: 0,
+      },
+      economy: {
+        cashIdr: this.economySystem?.getCashIdr() ?? 25000,
+        personalMoneyIdr: this.economySystem?.getPersonalMoneyIdr() ?? 50000,
+        wagesPaidCount: 0,
+        repairSpendIdr: 0,
+        supplierSpendIdr: 0,
+        inventory: [],
+      },
+    };
   }
 
   private setupCamera(): void {
@@ -412,6 +475,44 @@ export class FoundationBootScene extends Phaser.Scene {
       }
     };
 
+    const handleAuthContext = (event: Event) => {
+      const customEvent = event as CustomEvent<{
+        uid: string | null;
+        configured: boolean;
+      }>;
+      if (customEvent.detail) {
+        this.cloudSyncSystem?.setAuthContext(
+          customEvent.detail.uid,
+          customEvent.detail.configured
+        );
+      }
+    };
+
+    const handleSyncNow = () => {
+      void this.cloudSyncSystem?.syncNow();
+    };
+
+    const handleLoadSave = () => {
+      void this.cloudSyncSystem?.loadLatestSave();
+    };
+
+    const handleToggleAutoSync = (event: Event) => {
+      const customEvent = event as CustomEvent<{ enabled: boolean }>;
+      if (typeof customEvent.detail?.enabled === "boolean") {
+        this.cloudSyncSystem?.setAutoSyncEnabled(customEvent.detail.enabled);
+      }
+    };
+
+    const handleCloudSaveLoaded = (event: Event) => {
+      const customEvent = event as CustomEvent<CloudSavePayload>;
+      const loaded = customEvent.detail;
+      if (loaded?.player && this.player) {
+        this.player.sprite.setPosition(loaded.player.x, loaded.player.y);
+        this.player.sprite.setVelocity(0, 0);
+        this.updateZoneAndSnapshot(true);
+      }
+    };
+
     const handleResize = () => {
       this.applyResponsiveZoom();
       this.updateZoneAndSnapshot(true);
@@ -427,6 +528,11 @@ export class FoundationBootScene extends Phaser.Scene {
     window.addEventListener("ttst:repair-action", handleRepairAction);
     window.addEventListener("ttst:pay-wage", handlePayWage);
     window.addEventListener("ttst:transfer-personal", handleTransferPersonal);
+    window.addEventListener("ttst:firebase-auth-context", handleAuthContext);
+    window.addEventListener("ttst:cloud-sync-now", handleSyncNow);
+    window.addEventListener("ttst:cloud-load-save", handleLoadSave);
+    window.addEventListener("ttst:cloud-toggle-auto", handleToggleAutoSync);
+    window.addEventListener("ttst:cloud-save-loaded", handleCloudSaveLoaded);
     this.scale.on("resize", handleResize);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -440,6 +546,11 @@ export class FoundationBootScene extends Phaser.Scene {
       window.removeEventListener("ttst:repair-action", handleRepairAction);
       window.removeEventListener("ttst:pay-wage", handlePayWage);
       window.removeEventListener("ttst:transfer-personal", handleTransferPersonal);
+      window.removeEventListener("ttst:firebase-auth-context", handleAuthContext);
+      window.removeEventListener("ttst:cloud-sync-now", handleSyncNow);
+      window.removeEventListener("ttst:cloud-load-save", handleLoadSave);
+      window.removeEventListener("ttst:cloud-toggle-auto", handleToggleAutoSync);
+      window.removeEventListener("ttst:cloud-save-loaded", handleCloudSaveLoaded);
       this.scale.off("resize", handleResize);
       this.visitorAiSystem?.destroy();
       this.timeAndEventSystem?.destroy();
