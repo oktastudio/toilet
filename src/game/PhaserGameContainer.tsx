@@ -38,11 +38,10 @@ export function PhaserGameContainer({ onSceneReady }: PhaserGameContainerProps) 
         return;
       }
 
-      const [{ default: PhaserModule }, { createPhaserGameConfig }] =
-        await Promise.all([
-          import("phaser"),
-          import("@/game/config/phaser.config"),
-        ]);
+      const [PhaserModule, { createPhaserGameConfig }] = await Promise.all([
+        import("phaser"),
+        import("@/game/config/phaser.config"),
+      ]);
 
       if (isCancelled || !containerRef.current || gameRef.current) {
         return;
