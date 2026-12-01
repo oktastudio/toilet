@@ -1,4 +1,4 @@
-import Phaser from "phaser";
+import * as Phaser from "phaser";
 import { ECONOMY_CONFIG } from "@/config/economy.config";
 import { SPBU_WORLD_CONFIG } from "@/game/config/spbuWorld.config";
 import { EconomyInventorySystem } from "@/game/systems/EconomyInventorySystem";
@@ -91,12 +91,15 @@ export class VisitorAiSystem {
     }
 
     for (let i = this.visitors.length - 1; i >= 0; i--) {
-      const v = this.visitors[i];
-      this.updateSingleVisitor(v, dt);
+      const visitor = this.visitors[i];
+      this.updateSingleVisitor(visitor, dt);
 
-      if (v.state === "LEAVING_PAID" || v.state === "LEAVING_COMPLAINED") {
+      if (
+        visitor.state === "LEAVING_PAID" ||
+        visitor.state === "LEAVING_COMPLAINED"
+      ) {
         const exit = SPBU_WORLD_CONFIG.visitorExitPoint;
-        const arrivedExit = this.moveAgentToward(v, exit.x, exit.y, dt);
+        const arrivedExit = this.moveAgentToward(visitor, exit.x, exit.y, dt);
         if (arrivedExit) {
           this.removeVisitorAt(i);
         }
@@ -107,9 +110,9 @@ export class VisitorAiSystem {
   }
 
   public destroy(): void {
-    for (const v of this.visitors) {
-      v.bodyCircle.destroy();
-      v.statusText.destroy();
+    for (const visitor of this.visitors) {
+      visitor.bodyCircle.destroy();
+      visitor.statusText.destroy();
     }
     this.visitors.length = 0;
     this.occupiedStalls.clear();
@@ -170,78 +173,81 @@ export class VisitorAiSystem {
     this.emitSummary();
   }
 
-  private updateSingleVisitor(v: VisitorAgent, dt: number): void {
-    if (v.state === "WALKING_TO_QUEUE") {
+  private updateSingleVisitor(visitor: VisitorAgent, dt: number): void {
+    if (visitor.state === "WALKING_TO_QUEUE") {
       const slot =
-        SPBU_WORLD_CONFIG.visitorQueueSlots[v.queueIndex] ??
+        SPBU_WORLD_CONFIG.visitorQueueSlots[visitor.queueIndex] ??
         SPBU_WORLD_CONFIG.visitorQueueSlots[0];
-      const reached = this.moveAgentToward(v, slot.x, slot.y, dt);
+      const reached = this.moveAgentToward(visitor, slot.x, slot.y, dt);
       if (reached) {
-        v.state = "QUEUEING";
+        visitor.state = "QUEUEING";
       }
-      this.tickPatience(v, dt);
+      this.tickPatience(visitor, dt);
       return;
     }
 
-    if (v.state === "QUEUEING") {
-      this.tickPatience(v, dt);
-      if (v.state !== "QUEUEING") {
+    if (visitor.state === "QUEUEING") {
+      this.tickPatience(visitor, dt);
+      if (visitor.state !== "QUEUEING") {
         return;
       }
 
       const stall = this.allocateAvailableStall();
       if (stall) {
-        v.queueIndex = -1;
-        v.targetStallId = stall.id;
+        visitor.queueIndex = -1;
+        visitor.targetStallId = stall.id;
         this.occupiedStalls.add(stall.id);
-        v.state = "WALKING_TO_STALL";
+        visitor.state = "WALKING_TO_STALL";
       }
       return;
     }
 
-    if (v.state === "WALKING_TO_STALL") {
-      const stall = this.findStallById(v.targetStallId);
+    if (visitor.state === "WALKING_TO_STALL") {
+      const stall = this.findStallById(visitor.targetStallId);
       if (!stall) {
-        v.state = "LEAVING_COMPLAINED";
-        this.recordComplaint(v.name, `${v.name} gagal masuk bilik toilet.`);
+        visitor.state = "LEAVING_COMPLAINED";
+        this.recordComplaint(
+          visitor.name,
+          `${visitor.name} gagal masuk bilik toilet.`
+        );
         return;
       }
 
-      const reached = this.moveAgentToward(v, stall.x, stall.y + 18, dt);
+      const reached = this.moveAgentToward(visitor, stall.x, stall.y + 18, dt);
       if (reached) {
-        v.state = "USING_FACILITY";
-        v.useRemainingSec = 3.0;
+        visitor.state = "USING_FACILITY";
+        visitor.useRemainingSec = 3.0;
       }
       return;
     }
 
-    if (v.state === "USING_FACILITY") {
-      v.useRemainingSec -= dt;
-      if (v.useRemainingSec <= 0) {
-        this.completeFacilityUsage(v);
+    if (visitor.state === "USING_FACILITY") {
+      visitor.useRemainingSec -= dt;
+      if (visitor.useRemainingSec <= 0) {
+        this.completeFacilityUsage(visitor);
       }
     }
   }
 
-  private tickPatience(v: VisitorAgent, dt: number): void {
-    v.patienceSec -= dt;
-    if (v.patienceSec <= 0) {
-      if (v.targetStallId) {
-        this.occupiedStalls.delete(v.targetStallId);
-        v.targetStallId = null;
+  private tickPatience(visitor: VisitorAgent, dt: number): void {
+    visitor.patienceSec -= dt;
+    if (visitor.patienceSec <= 0) {
+      if (visitor.targetStallId) {
+        this.occupiedStalls.delete(visitor.targetStallId);
+        visitor.targetStallId = null;
       }
-      v.queueIndex = -1;
-      v.state = "LEAVING_COMPLAINED";
+      visitor.queueIndex = -1;
+      visitor.state = "LEAVING_COMPLAINED";
       this.recordComplaint(
-        v.name,
-        `${v.name} komplain karena terlalu lama mengantre.`
+        visitor.name,
+        `${visitor.name} komplain karena terlalu lama mengantre.`
       );
       this.emitSummary();
     }
   }
 
-  private completeFacilityUsage(v: VisitorAgent): void {
-    const stall = this.findStallById(v.targetStallId);
+  private completeFacilityUsage(visitor: VisitorAgent): void {
+    const stall = this.findStallById(visitor.targetStallId);
     const stallId = stall?.id ?? "stall_01";
     const metrics =
       this.interactionSystem.getMetricsById(stallId) ??
@@ -260,71 +266,71 @@ export class VisitorAiSystem {
 
     if (stallId) {
       this.occupiedStalls.delete(stallId);
-      v.targetStallId = null;
+      visitor.targetStallId = null;
     }
 
     if (isTooDirty) {
-      v.state = "LEAVING_COMPLAINED";
+      visitor.state = "LEAVING_COMPLAINED";
       this.recordComplaint(
-        v.name,
-        `${v.name} komplain karena bilik toilet kotor/tisu habis.`
+        visitor.name,
+        `${visitor.name} komplain karena bilik toilet kotor/tisu habis.`
       );
     } else {
       const tariff = ECONOMY_CONFIG.toiletTariffIdr;
       let tipIdr = 0;
 
       if (this.economySystem) {
-        const res = this.economySystem.recordVisitorPaymentAndTip(
+        const paymentResult = this.economySystem.recordVisitorPaymentAndTip(
           tariff,
           this.interactionSystem.getReputation()
         );
-        tipIdr = res.tipIdr;
+        tipIdr = paymentResult.tipIdr;
       }
 
       this.earnedIdr += tariff + tipIdr;
       this.totalTipsIdr += tipIdr;
       this.servedCount += 1;
       this.interactionSystem.adjustReputation(1);
-      v.state = "LEAVING_PAID";
+      visitor.state = "LEAVING_PAID";
 
-      const msg =
+      const message =
         tipIdr > 0
-          ? `${v.name} membayar Rp${tariff.toLocaleString("id-ID")} + tip Rp${tipIdr.toLocaleString("id-ID")}.`
-          : `${v.name} membayar Rp${tariff.toLocaleString("id-ID")} setelah memakai toilet.`;
+          ? `${visitor.name} membayar Rp${tariff.toLocaleString("id-ID")} + tip Rp${tipIdr.toLocaleString("id-ID")}.`
+          : `${visitor.name} membayar Rp${tariff.toLocaleString("id-ID")} setelah memakai toilet.`;
 
-      this.recordPayment(v.name, tariff, tipIdr, msg);
+      this.recordPayment(visitor.name, tariff, tipIdr, message);
     }
 
     this.emitSummary();
   }
 
   private moveAgentToward(
-    v: VisitorAgent,
+    visitor: VisitorAgent,
     tx: number,
     ty: number,
     dt: number
   ): boolean {
-    const dx = tx - v.x;
-    const dy = ty - v.y;
+    const dx = tx - visitor.x;
+    const dy = ty - visitor.y;
     const dist = Math.hypot(dx, dy);
     const step = VISITOR_SPEED_PX_PER_SEC * dt;
 
     if (dist <= Math.max(3, step)) {
-      v.x = tx;
-      v.y = ty;
+      visitor.x = tx;
+      visitor.y = ty;
       return true;
     }
 
-    v.x += (dx / dist) * step;
-    v.y += (dy / dist) * step;
+    visitor.x += (dx / dist) * step;
+    visitor.y += (dy / dist) * step;
     return false;
   }
 
   private findFreeQueueSlot(): number {
     const used = new Set<number>();
-    for (const v of this.visitors) {
-      if (v.queueIndex >= 0) {
-        used.add(v.queueIndex);
+    for (const visitor of this.visitors) {
+      if (visitor.queueIndex >= 0) {
+        used.add(visitor.queueIndex);
       }
     }
     for (let i = 0; i < SPBU_WORLD_CONFIG.visitorQueueSlots.length; i++) {
@@ -337,9 +343,9 @@ export class VisitorAiSystem {
 
   private allocateAvailableStall(): InteractiveObjectDefinition | null {
     const stalls = this.interactionSystem.getStallObjects();
-    for (const s of stalls) {
-      if (!this.occupiedStalls.has(s.id)) {
-        return s;
+    for (const stall of stalls) {
+      if (!this.occupiedStalls.has(stall.id)) {
+        return stall;
       }
     }
     return null;
@@ -357,40 +363,43 @@ export class VisitorAiSystem {
   }
 
   private removeVisitorAt(index: number): void {
-    const v = this.visitors[index];
-    if (v?.targetStallId) {
-      this.occupiedStalls.delete(v.targetStallId);
+    const visitor = this.visitors[index];
+    if (visitor?.targetStallId) {
+      this.occupiedStalls.delete(visitor.targetStallId);
     }
-    v?.bodyCircle.destroy();
-    v?.statusText.destroy();
+    visitor?.bodyCircle.destroy();
+    visitor?.statusText.destroy();
     this.visitors.splice(index, 1);
     this.emitSummary();
   }
 
   private syncVisuals(): void {
-    for (const v of this.visitors) {
-      v.bodyCircle.setPosition(v.x, v.y);
+    for (const visitor of this.visitors) {
+      visitor.bodyCircle.setPosition(visitor.x, visitor.y);
 
-      let label = `${v.name}`;
-      if (v.state === "WALKING_TO_QUEUE" || v.state === "QUEUEING") {
-        label = `${v.name} · Antre (${Math.max(1, Math.ceil(v.patienceSec))}d)`;
-        v.bodyCircle.setFillStyle(0xfbbf24, 1);
-      } else if (v.state === "WALKING_TO_STALL") {
-        label = `${v.name} · Menuju Bilik`;
-        v.bodyCircle.setFillStyle(0x38bdf8, 1);
-      } else if (v.state === "USING_FACILITY") {
-        label = `${v.name} · Memakai`;
-        v.bodyCircle.setFillStyle(0x34d399, 1);
-      } else if (v.state === "LEAVING_PAID") {
-        label = `${v.name} · Bayar`;
-        v.bodyCircle.setFillStyle(0x4ade80, 1);
-      } else if (v.state === "LEAVING_COMPLAINED") {
-        label = `${v.name} · Komplain`;
-        v.bodyCircle.setFillStyle(0xf87171, 1);
+      let label = visitor.name;
+      if (
+        visitor.state === "WALKING_TO_QUEUE" ||
+        visitor.state === "QUEUEING"
+      ) {
+        label = `${visitor.name} · Antre (${Math.max(1, Math.ceil(visitor.patienceSec))}d)`;
+        visitor.bodyCircle.setFillStyle(0xfbbf24, 1);
+      } else if (visitor.state === "WALKING_TO_STALL") {
+        label = `${visitor.name} · Menuju Bilik`;
+        visitor.bodyCircle.setFillStyle(0x38bdf8, 1);
+      } else if (visitor.state === "USING_FACILITY") {
+        label = `${visitor.name} · Memakai`;
+        visitor.bodyCircle.setFillStyle(0x34d399, 1);
+      } else if (visitor.state === "LEAVING_PAID") {
+        label = `${visitor.name} · Bayar`;
+        visitor.bodyCircle.setFillStyle(0x4ade80, 1);
+      } else if (visitor.state === "LEAVING_COMPLAINED") {
+        label = `${visitor.name} · Komplain`;
+        visitor.bodyCircle.setFillStyle(0xf87171, 1);
       }
 
-      v.statusText.setText(label);
-      v.statusText.setPosition(v.x, v.y - 18);
+      visitor.statusText.setText(label);
+      visitor.statusText.setPosition(visitor.x, visitor.y - 18);
     }
   }
 
@@ -452,7 +461,8 @@ export class VisitorAiSystem {
     }
 
     const queueLength = this.visitors.filter(
-      (v) => v.state === "WALKING_TO_QUEUE" || v.state === "QUEUEING"
+      (visitor) =>
+        visitor.state === "WALKING_TO_QUEUE" || visitor.state === "QUEUEING"
     ).length;
 
     const summary: VisitorGameplaySummary = {
