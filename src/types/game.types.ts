@@ -39,6 +39,7 @@ export interface VisitorEventLog {
   visitorName: string;
   kind: "ARRIVAL" | "PAYMENT" | "COMPLAINT";
   amountIdr?: number;
+  tipIdr?: number;
   message: string;
   timestampIso: string;
 }
@@ -49,6 +50,7 @@ export interface VisitorGameplaySummary {
   servedCount: number;
   complaintCount: number;
   earnedIdr: number;
+  totalTipsIdr: number;
   recentLogs: VisitorEventLog[];
 }
 
@@ -78,6 +80,51 @@ export interface TimeAndWorldSummary {
   timeScale: number; // 0 = pause, 1 = normal, 4 = cepat
   activeEvent: RandomEventRecord | null;
   eventHistory: RandomEventRecord[];
+}
+
+export type InventoryItemId =
+  | "SOAP_BOTTLE"
+  | "TISSUE_ROLL"
+  | "FLOOR_CLEANER"
+  | "TRASH_BAG";
+
+export interface InventoryItemState {
+  id: InventoryItemId;
+  name: string;
+  unitLabel: string;
+  quantity: number;
+  supplierPriceIdr: number;
+  bundleQty: number;
+}
+
+export interface SupplierOrderOption {
+  id: string;
+  itemId: InventoryItemId;
+  label: string;
+  quantity: number;
+  priceIdr: number;
+  supplierName: string;
+}
+
+export interface RepairTargetOption {
+  id: "STALL_FIXTURE" | "SINK_PLUMBING" | "MOP_GEAR";
+  label: string;
+  costIdr: number;
+  description: string;
+}
+
+export interface EconomyAndInventorySummary {
+  cashIdr: number;
+  personalMoneyIdr: number;
+  totalTipsIdr: number;
+  shiftWageIdr: number;
+  wagesPaidCount: number;
+  repairSpendIdr: number;
+  supplierSpendIdr: number;
+  needsRepair: boolean;
+  repairReason: string | null;
+  inventory: InventoryItemState[];
+  lastLedgerMessage: string;
 }
 
 export type ZoneId =
@@ -175,7 +222,8 @@ export interface FoundationStatus {
     | "TAHAP_03_KARAKTER_PEMAIN"
     | "TAHAP_04_GAMEPLAY_TOILET"
     | "TAHAP_05_NPC_PENGUNJUNG"
-    | "TAHAP_06_WAKTU_DAN_KEJADIAN";
+    | "TAHAP_06_WAKTU_DAN_KEJADIAN"
+    | "TAHAP_07_EKONOMI_DAN_INVENTORY";
   phaserReady: boolean;
   pwaSupported: boolean;
   activeZone: ZoneId;
