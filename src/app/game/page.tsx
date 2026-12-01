@@ -9,11 +9,19 @@ import {
   CLEANING_ACTION_LABELS,
 } from "@/config/cleaning.config";
 import { formatRupiah } from "@/config/economy.config";
+import {
+  INITIAL_INVENTORY_ITEMS,
+  REPAIR_TARGET_OPTIONS,
+  SHIFT_WAGE_IDR,
+  SUPPLIER_ORDER_OPTIONS,
+} from "@/config/economyInventory.config";
 import type { SceneFoundationSnapshot } from "@/game/scenes/FoundationBootScene";
 import type { InteractionResultEvent } from "@/game/systems/ObjectInteractionSystem";
 import type {
   CleaningActionType,
+  EconomyAndInventorySummary,
   NearbyObjectInfo,
+  RepairTargetOption,
   TimeAndWorldSummary,
   ToiletGameplaySummary,
   VisitorGameplaySummary,
@@ -45,6 +53,8 @@ export default function GameFoundationPage() {
   );
   const [lastInteraction, setLastInteraction] =
     useState<InteractionResultEvent | null>(null);
+  const [fundSource, setFundSource] = useState<"CASH" | "PERSONAL">("CASH");
+
   const [summary, setSummary] = useState<ToiletGameplaySummary>({
     overallCleanliness: 65,
     stamina: 100,
@@ -57,6 +67,7 @@ export default function GameFoundationPage() {
     servedCount: 0,
     complaintCount: 0,
     earnedIdr: 0,
+    totalTipsIdr: 0,
     recentLogs: [],
   });
   const [timeSummary, setTimeSummary] = useState<TimeAndWorldSummary>({
@@ -70,6 +81,21 @@ export default function GameFoundationPage() {
     activeEvent: null,
     eventHistory: [],
   });
+  const [economySummary, setEconomySummary] =
+    useState<EconomyAndInventorySummary>({
+      cashIdr: 25000,
+      personalMoneyIdr: 50000,
+      totalTipsIdr: 0,
+      shiftWageIdr: SHIFT_WAGE_IDR,
+      wagesPaidCount: 0,
+      repairSpendIdr: 0,
+      supplierSpendIdr: 0,
+      needsRepair: false,
+      repairReason: null,
+      inventory: INITIAL_INVENTORY_ITEMS,
+      lastLedgerMessage:
+        "Kas & inventory siap. Pembayaran tarif toilet dan tip masuk ke kas.",
+    });
 
   const handleSceneReady = useCallback((nextSnapshot: SceneFoundationSnapshot) => {
     setSnapshot(nextSnapshot);
@@ -113,11 +139,19 @@ export default function GameFoundationPage() {
       }
     };
 
+    const onEconomySummary = (event: Event) => {
+      const customEvent = event as CustomEvent<EconomyAndInventorySummary>;
+      if (customEvent.detail) {
+        setEconomySummary(customEvent.detail);
+      }
+    };
+
     window.addEventListener("ttst:nearby-object", onNearby);
     window.addEventListener("ttst:interaction-result", onInteractionResult);
     window.addEventListener("ttst:toilet-summary", onSummary);
     window.addEventListener("ttst:visitor-summary", onVisitorSummary);
     window.addEventListener("ttst:time-summary", onTimeSummary);
+    window.addEventListener("ttst:economy-summary", onEconomySummary);
 
     return () => {
       window.removeEventListener("ttst:nearby-object", onNearby);
@@ -125,6 +159,7 @@ export default function GameFoundationPage() {
       window.removeEventListener("ttst:toilet-summary", onSummary);
       window.removeEventListener("ttst:visitor-summary", onVisitorSummary);
       window.removeEventListener("ttst:time-summary", onTimeSummary);
+      window.removeEventListener("ttst:economy-summary", onEconomySummary);
     };
   }, []);
 
@@ -186,42 +221,83 @@ export default function GameFoundationPage() {
     );
   }, []);
 
+  const dispatchBuySupplier = useCallback(
+    (optionId: string) => {
+      if (typeof window === "undefined") {
+        return;
+      }
+      window.dispatchEvent(
+        new CustomEvent("ttst:buy-supplier", {
+          detail: { optionId, fundSource },
+        })
+      );
+    },
+    [fundSource]
+  );
+
+  const dispatchRepair = useCallback(
+    (targetId: RepairTargetOption["id"]) => {
+      if (typeof window === "undefined") {
+        return;
+      }
+      window.dispatchEvent(
+        new CustomEvent("ttst:repair-action", {
+          detail: { targetId, fundSource },
+        })
+      );
+    },
+    [fundSource]
+  );
+
+  const dispatchPayWage = useCallback(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    window.dispatchEvent(
+      new CustomEvent("ttst:pay-wage", {
+        detail: { fundSource },
+      })
+    );
+  }, [fundSource]);
+
+  const dispatchTransferPersonal = useCallback((amountIdr: number) => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    window.dispatchEvent(
+      new CustomEvent("ttst:transfer-personal", {
+        detail: { amountIdr },
+      })
+    );
+  }, []);
+
   return (
     <div className="ttst-shell safe-area-pad flex min-h-dvh flex-col gap-2.5 bg-slate-950 text-slate-50">
       <header className="ttst-card flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900 px-4 py-2.5">
         <div className="space-y-0.5">
           <h1 className="text-sm font-bold tracking-wide text-white sm:text-base">
-            TOILET TYCOON: SHIFT TERAKHIR — TAHAP 06: WAKTU & KEJADIAN
+            TOILET TYCOON: SHIFT TERAKHIR — TAHAP 07: EKONOMI & INVENTORY
           </h1>
           <p className="text-xs text-slate-300">
             <span className="font-semibold text-amber-300">
               {timeSummary.clockLabel}
             </span>{" "}
-            · Shift:{" "}
-            <span className="font-semibold text-sky-400">
-              {timeSummary.shift}
-            </span>{" "}
-            · Waktu: {timeSummary.timeOfDay} · Cuaca:{" "}
-            <span className="font-semibold text-cyan-300">
-              {timeSummary.weather}
-            </span>{" "}
-            · Zona: {snapshot?.activeZoneLabel ?? "Memuat..."}
+            · Shift: {timeSummary.shift} · {timeSummary.timeOfDay} · Cuaca:{" "}
+            {timeSummary.weather} · Zona:{" "}
+            {snapshot?.activeZoneLabel ?? "Memuat..."}
           </p>
           <p className="text-xs text-slate-300">
-            Kebersihan:{" "}
+            Kas:{" "}
             <span className="font-semibold text-emerald-400">
-              {summary.overallCleanliness}%
+              {formatRupiah(economySummary.cashIdr)}
             </span>{" "}
-            · Stamina:{" "}
-            <span className="font-semibold text-amber-300">
-              {summary.stamina}%
+            · Uang Pribadi:{" "}
+            <span className="font-semibold text-sky-400">
+              {formatRupiah(economySummary.personalMoneyIdr)}
             </span>{" "}
-            · Reputasi: {summary.reputation} · Antrean:{" "}
-            {visitorSummary.queueLength} · Terlayani: {visitorSummary.servedCount}{" "}
-            · Komplain: {visitorSummary.complaintCount} · Masuk:{" "}
-            <span className="font-semibold text-emerald-300">
-              {formatRupiah(visitorSummary.earnedIdr)}
-            </span>
+            · Tip: {formatRupiah(economySummary.totalTipsIdr)} · Kebersihan:{" "}
+            {summary.overallCleanliness}% · Stamina: {summary.stamina}% ·
+            Reputasi: {summary.reputation}
           </p>
         </div>
 
@@ -288,18 +364,14 @@ export default function GameFoundationPage() {
         </div>
 
         <p className="text-slate-300">
-          Kejadian:{" "}
-          {timeSummary.activeEvent ? (
-            <span className="font-semibold text-purple-300">
-              {timeSummary.activeEvent.title} — {timeSummary.activeEvent.message}
-            </span>
-          ) : (
-            <span className="text-slate-500">Belum ada kejadian aktif</span>
-          )}
+          Antrean: {visitorSummary.queueLength} · Terlayani:{" "}
+          {visitorSummary.servedCount} · Komplain:{" "}
+          {visitorSummary.complaintCount} · Masuk:{" "}
+          {formatRupiah(visitorSummary.earnedIdr)}
         </p>
       </section>
 
-      <main className="relative h-[40dvh] min-h-[250px] w-full flex-1">
+      <main className="relative h-[38dvh] min-h-[240px] w-full flex-1">
         <PhaserGameContainer onSceneReady={handleSceneReady} />
       </main>
 
@@ -357,6 +429,108 @@ export default function GameFoundationPage() {
             ? lastInteraction.message
             : visitorSummary.recentLogs[0]?.message ??
               "Menunggu aktivitas shift, pengunjung, atau kejadian."}
+        </p>
+      </section>
+
+      <section
+        aria-label="Inventory, Pemasok, Gaji & Perbaikan"
+        className="ttst-card space-y-2.5 rounded-xl border border-slate-800 bg-slate-900 p-3 text-xs"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-bold text-slate-100">
+              Inventory & Pemasok
+            </span>
+            {economySummary.inventory.map((item) => (
+              <span
+                key={item.id}
+                className="rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] text-slate-200"
+              >
+                {item.name}:{" "}
+                <strong className="text-emerald-300">
+                  {item.quantity} {item.unitLabel}
+                </strong>
+              </span>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] text-slate-400">Sumber Dana:</span>
+            <button
+              type="button"
+              onClick={() => setFundSource("CASH")}
+              className={`rounded-md border px-2 py-1 text-[11px] font-semibold ${
+                fundSource === "CASH"
+                  ? "border-emerald-400 bg-emerald-500/20 text-emerald-200"
+                  : "border-slate-700 bg-slate-800 text-slate-400"
+              }`}
+            >
+              Kas
+            </button>
+            <button
+              type="button"
+              onClick={() => setFundSource("PERSONAL")}
+              className={`rounded-md border px-2 py-1 text-[11px] font-semibold ${
+                fundSource === "PERSONAL"
+                  ? "border-sky-400 bg-sky-500/20 text-sky-200"
+                  : "border-slate-700 bg-slate-800 text-slate-400"
+              }`}
+            >
+              Uang Pribadi
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {SUPPLIER_ORDER_OPTIONS.map((sup) => (
+            <button
+              key={sup.id}
+              type="button"
+              onClick={() => dispatchBuySupplier(sup.id)}
+              className="rounded-lg border border-amber-400/40 bg-slate-800 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/15"
+            >
+              {sup.label} · {formatRupiah(sup.priceIdr)}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-800 pt-2">
+          <button
+            type="button"
+            onClick={dispatchPayWage}
+            className="rounded-lg border border-rose-400/40 bg-rose-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-rose-200 hover:bg-rose-500/25"
+          >
+            Bayar Gaji Shift ({formatRupiah(economySummary.shiftWageIdr)}) ·
+            Dibayar {economySummary.wagesPaidCount}x
+          </button>
+
+          <button
+            type="button"
+            onClick={() => dispatchTransferPersonal(5000)}
+            className="rounded-lg border border-sky-400/40 bg-sky-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/25"
+          >
+            Setor Rp5.000 ke Pribadi
+          </button>
+
+          {REPAIR_TARGET_OPTIONS.map((rep) => (
+            <button
+              key={rep.id}
+              type="button"
+              onClick={() => dispatchRepair(rep.id)}
+              className="rounded-lg border border-purple-400/40 bg-slate-800 px-2.5 py-1.5 text-[11px] font-semibold text-purple-200 hover:bg-purple-500/15"
+            >
+              {rep.label} ({formatRupiah(rep.costIdr)})
+            </button>
+          ))}
+        </div>
+
+        <p className="text-[11px] text-slate-400">
+          Buku Kas: {economySummary.lastLedgerMessage} · Belanja Pemasok:{" "}
+          {formatRupiah(economySummary.supplierSpendIdr)} · Biaya Perbaikan:{" "}
+          {formatRupiah(economySummary.repairSpendIdr)}
+          {economySummary.needsRepair && economySummary.repairReason
+            ? ` · Peringatan: ${economySummary.repairReason}`
+            : ""}
         </p>
       </section>
 
