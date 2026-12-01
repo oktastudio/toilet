@@ -127,6 +127,67 @@ export interface EconomyAndInventorySummary {
   lastLedgerMessage: string;
 }
 
+export type CloudSyncStatus =
+  | "IDLE"
+  | "OFFLINE_CONFIG"
+  | "SYNCING"
+  | "SYNCED"
+  | "ERROR";
+
+export interface FirebaseAuthSummary {
+  configured: boolean;
+  uid: string | null;
+  email: string | null;
+  isAnonymous: boolean;
+  loading: boolean;
+}
+
+export interface CloudSavePayload {
+  uid: string;
+  updatedAtIso: string;
+  stage: string;
+  player: {
+    x: number;
+    y: number;
+    facing: FacingDirection;
+    zoneId: ZoneId;
+  };
+  world: {
+    day: number;
+    minuteOfDay: number;
+    shift: ShiftCode;
+    timeOfDay: TimeOfDay;
+    weather: WeatherType;
+  };
+  vitals: {
+    overallCleanliness: number;
+    stamina: number;
+    reputation: number;
+    completedTasksCount: number;
+  };
+  visitors: {
+    servedCount: number;
+    complaintCount: number;
+    earnedIdr: number;
+    totalTipsIdr: number;
+  };
+  economy: {
+    cashIdr: number;
+    personalMoneyIdr: number;
+    wagesPaidCount: number;
+    repairSpendIdr: number;
+    supplierSpendIdr: number;
+    inventory: InventoryItemState[];
+  };
+}
+
+export interface CloudSyncSummary {
+  status: CloudSyncStatus;
+  lastSyncedAtIso: string | null;
+  lastErrorMessage: string | null;
+  autoSyncEnabled: boolean;
+}
+
 export type ZoneId =
   | "SPBU_KANOPI"
   | "TOILET_UMUM"
@@ -223,7 +284,8 @@ export interface FoundationStatus {
     | "TAHAP_04_GAMEPLAY_TOILET"
     | "TAHAP_05_NPC_PENGUNJUNG"
     | "TAHAP_06_WAKTU_DAN_KEJADIAN"
-    | "TAHAP_07_EKONOMI_DAN_INVENTORY";
+    | "TAHAP_07_EKONOMI_DAN_INVENTORY"
+    | "TAHAP_08_FIREBASE";
   phaserReady: boolean;
   pwaSupported: boolean;
   activeZone: ZoneId;
