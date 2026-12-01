@@ -9,7 +9,11 @@ import {
 } from "@/game/config/spbuWorld.config";
 import { PlayerCharacter } from "@/game/entities/PlayerCharacter";
 import { ObjectInteractionSystem } from "@/game/systems/ObjectInteractionSystem";
-import { FacingDirection, ZoneId } from "@/types/game.types";
+import {
+  CleaningActionType,
+  FacingDirection,
+  ZoneId,
+} from "@/types/game.types";
 
 export interface SceneFoundationSnapshot {
   sceneKey: string;
@@ -301,6 +305,13 @@ export class FoundationBootScene extends Phaser.Scene {
       this.interactionSystem?.triggerInteraction();
     };
 
+    const handleCleaningAction = (event: Event) => {
+      const customEvent = event as CustomEvent<{ actionType: CleaningActionType }>;
+      if (customEvent.detail?.actionType) {
+        this.interactionSystem?.performCleaningAction(customEvent.detail.actionType);
+      }
+    };
+
     const handleResize = () => {
       this.applyResponsiveZoom();
       this.updateZoneAndSnapshot(true);
@@ -308,11 +319,13 @@ export class FoundationBootScene extends Phaser.Scene {
 
     window.addEventListener("ttst:touch-move", handleTouchMove);
     window.addEventListener("ttst:interact", handleInteractAction);
+    window.addEventListener("ttst:cleaning-action", handleCleaningAction);
     this.scale.on("resize", handleResize);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       window.removeEventListener("ttst:touch-move", handleTouchMove);
       window.removeEventListener("ttst:interact", handleInteractAction);
+      window.removeEventListener("ttst:cleaning-action", handleCleaningAction);
       this.scale.off("resize", handleResize);
       this.interactionSystem?.destroy();
       this.player?.destroy();
