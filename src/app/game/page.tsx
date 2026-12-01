@@ -24,14 +24,16 @@ export default function GameFoundationPage() {
 
   return (
     <div className="safe-area-pad flex min-h-dvh flex-col gap-3 bg-slate-950 text-slate-50">
-      <header className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900 px-4 py-2.5">
+      <header className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900 px-4 py-2.5">
         <div>
           <h1 className="text-sm font-bold tracking-wide text-white sm:text-base">
-            TOILET TYCOON: SHIFT TERAKHIR — FONDASI DUNIA
+            TOILET TYCOON: SHIFT TERAKHIR — TAHAP 02: DUNIA SPBU
           </h1>
-          <p className="text-xs text-slate-400">
-            Scene: {snapshot?.sceneKey ?? "Memuat..."} · Placeholder:{" "}
-            {snapshot?.placeholderCount ?? 0} item
+          <p className="text-xs text-slate-300">
+            Zona: <span className="font-semibold text-sky-400">{snapshot?.activeZoneLabel ?? "Memuat..."}</span>{" "}
+            · Posisi: ({snapshot?.playerX ?? 0}, {snapshot?.playerY ?? 0}) ·
+            Collider: {snapshot?.obstacleCount ?? 0} · Zoom:{" "}
+            {snapshot?.cameraZoom ?? 1}x
           </p>
         </div>
 
@@ -43,7 +45,7 @@ export default function GameFoundationPage() {
         </Link>
       </header>
 
-      <main className="relative h-[58dvh] min-h-[320px] w-full flex-1">
+      <main className="relative h-[58dvh] min-h-[340px] w-full flex-1">
         <PhaserGameContainer onSceneReady={handleSceneReady} />
       </main>
 
@@ -52,8 +54,9 @@ export default function GameFoundationPage() {
         className="flex items-center justify-between gap-4 rounded-xl border border-slate-800 bg-slate-900 p-3"
       >
         <p className="text-xs text-slate-300">
-          Gunakan WASD / Panah pada keyboard atau tombol arah sentuh untuk menguji
-          pergerakan karakter placeholder.
+          Gunakan WASD / Panah pada keyboard atau tombol arah sentuh untuk
+          menjelajahi toilet, kasir, gudang, ruang petugas, warung, parkir, dan
+          kanopi SPBU dengan deteksi tabrakan.
         </p>
 
         <div className="grid grid-cols-3 gap-1.5 select-none">
