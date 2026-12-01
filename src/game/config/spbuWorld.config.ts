@@ -1,4 +1,5 @@
 import {
+  InteractiveObjectDefinition,
   ObstacleDefinition,
   ZoneDefinition,
   ZoneId,
@@ -85,7 +86,6 @@ export const SPBU_ZONES: ZoneDefinition[] = [
 
 // Titik tengah koordinat merupakan pusat objek fisik pada Phaser Arcade Physics
 export const SPBU_OBSTACLES: ObstacleDefinition[] = [
-  // Pembatas jalan raya ke area SPBU (dengan celah akses masuk)
   {
     id: "road_rail_left",
     category: "PARKING_BARRIER",
@@ -104,8 +104,6 @@ export const SPBU_OBSTACLES: ObstacleDefinition[] = [
     width: 420,
     height: 14,
   },
-
-  // Pulau dispenser BBM di bawah kanopi SPBU
   {
     id: "pump_island_1",
     category: "DISPENSER",
@@ -142,8 +140,6 @@ export const SPBU_OBSTACLES: ObstacleDefinition[] = [
     width: 120,
     height: 36,
   },
-
-  // Dinding bangunan toilet umum (pintu masuk di sisi kanan bawah x=552, y=730)
   {
     id: "toilet_wall_top",
     category: "WALL",
@@ -189,8 +185,6 @@ export const SPBU_OBSTACLES: ObstacleDefinition[] = [
     width: 16,
     height: 56,
   },
-
-  // Sekat bilik kloset & deretan wastafel dalam bangunan toilet
   {
     id: "stall_divider_1",
     category: "FIXTURE",
@@ -218,8 +212,6 @@ export const SPBU_OBSTACLES: ObstacleDefinition[] = [
     width: 220,
     height: 24,
   },
-
-  // Meja loket kasir toilet
   {
     id: "cashier_counter",
     category: "FIXTURE",
@@ -229,8 +221,6 @@ export const SPBU_OBSTACLES: ObstacleDefinition[] = [
     width: 110,
     height: 28,
   },
-
-  // Dinding gudang perlengkapan (pintu masuk di sisi kiri x=592, y=738)
   {
     id: "warehouse_wall_top",
     category: "WALL",
@@ -267,8 +257,6 @@ export const SPBU_OBSTACLES: ObstacleDefinition[] = [
     width: 108,
     height: 36,
   },
-
-  // Dinding ruang petugas (pintu masuk di sisi kiri x=928, y=560)
   {
     id: "staff_wall_top",
     category: "WALL",
@@ -296,8 +284,6 @@ export const SPBU_OBSTACLES: ObstacleDefinition[] = [
     width: 16,
     height: 176,
   },
-
-  // Dinding & konter warung kecil (pintu masuk di sisi kiri x=928, y=748)
   {
     id: "warung_wall_top",
     category: "WALL",
@@ -333,6 +319,99 @@ export const SPBU_OBSTACLES: ObstacleDefinition[] = [
     y: 748,
     width: 110,
     height: 28,
+  },
+];
+
+export const SPBU_INTERACTIVE_OBJECTS: InteractiveObjectDefinition[] = [
+  {
+    id: "stall_01",
+    kind: "TOILET_STALL",
+    label: "Bilik Toilet 01",
+    zoneId: "TOILET_UMUM",
+    x: 118,
+    y: 590,
+    interactRadius: 56,
+    defaultStateLabel: "Siap Dipakai",
+  },
+  {
+    id: "stall_02",
+    kind: "TOILET_STALL",
+    label: "Bilik Toilet 02",
+    zoneId: "TOILET_UMUM",
+    x: 245,
+    y: 590,
+    interactRadius: 56,
+    defaultStateLabel: "Butuh Cek Kebersihan",
+  },
+  {
+    id: "stall_03",
+    kind: "TOILET_STALL",
+    label: "Bilik Toilet 03",
+    zoneId: "TOILET_UMUM",
+    x: 382,
+    y: 590,
+    interactRadius: 56,
+    defaultStateLabel: "Siap Dipakai",
+  },
+  {
+    id: "sink_01",
+    kind: "SINK_STATION",
+    label: "Area Wastafel & Sabun",
+    zoneId: "TOILET_UMUM",
+    x: 245,
+    y: 706,
+    interactRadius: 58,
+    defaultStateLabel: "Sabun & Air Aktif",
+  },
+  {
+    id: "cashier_01",
+    kind: "CASHIER_DESK",
+    label: "Loket Kasir Toilet",
+    zoneId: "LOKET_KASIR",
+    x: 694,
+    y: 516,
+    interactRadius: 62,
+    defaultStateLabel: "Loket Terbuka",
+  },
+  {
+    id: "warehouse_rack_01",
+    kind: "WAREHOUSE_RACK",
+    label: "Rak Gudang Perlengkapan",
+    zoneId: "GUDANG_PERLENGKAPAN",
+    x: 790,
+    y: 700,
+    interactRadius: 60,
+    defaultStateLabel: "Stok Rak Terpantau",
+  },
+  {
+    id: "staff_desk_01",
+    kind: "STAFF_STATION",
+    label: "Meja & Logbook Petugas",
+    zoneId: "RUANG_PETUGAS",
+    x: 1060,
+    y: 556,
+    interactRadius: 60,
+    defaultStateLabel: "Log Shift Aktif",
+  },
+  {
+    id: "warung_01",
+    kind: "WARUNG_COUNTER",
+    label: "Etalase Warung Kecil",
+    zoneId: "WARUNG_KECIL",
+    x: 1120,
+    y: 716,
+    interactRadius: 62,
+    defaultStateLabel: "Warung Buka",
+  },
+  {
+    id: "pump_01",
+    kind: "FUEL_PUMP",
+    label: "Dispenser BBM 1",
+    zoneId: "SPBU_KANOPI",
+    x: 780,
+    y: 230,
+    interactRadius: 56,
+    defaultStateLabel: "Beroperasi",
   },
 ];
 
