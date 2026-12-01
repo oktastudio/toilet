@@ -2,11 +2,14 @@ import Phaser from "phaser";
 import { PLACEHOLDER_ASSET_MANIFEST } from "@/game/config/placeholders.config";
 import {
   resolveZoneAtPosition,
+  SPBU_INTERACTIVE_OBJECTS,
   SPBU_OBSTACLES,
   SPBU_WORLD_CONFIG,
   SPBU_ZONES,
 } from "@/game/config/spbuWorld.config";
-import { ZoneId } from "@/types/game.types";
+import { PlayerCharacter } from "@/game/entities/PlayerCharacter";
+import { ObjectInteractionSystem } from "@/game/systems/ObjectInteractionSystem";
+import { FacingDirection, ZoneId } from "@/types/game.types";
 
 export interface SceneFoundationSnapshot {
   sceneKey: string;
@@ -15,19 +18,23 @@ export interface SceneFoundationSnapshot {
   placeholderCount: number;
   playerX: number;
   playerY: number;
+  facing: FacingDirection;
+  isMoving: boolean;
   activeZoneId: ZoneId;
   activeZoneLabel: string;
   obstacleCount: number;
+  interactiveCount: number;
   cameraZoom: number;
 }
 
 export class FoundationBootScene extends Phaser.Scene {
-  private playerBody: Phaser.Physics.Arcade.Image | null = null;
-  private playerLabel: Phaser.GameObjects.Text | null = null;
+  private player: PlayerCharacter | null = null;
+  private interactionSystem: ObjectInteractionSystem | null = null;
   private obstacleGroup: Phaser.Physics.Arcade.StaticGroup | null = null;
   private moveVector = { x: 0, y: 0 };
   private activeZoneId: ZoneId = "TOILET_UMUM";
   private activeZoneLabel = "BANGUNAN TOILET UMUM";
+  private lastMovingState = false;
   private lastSnapshotEmitMs = 0;
 
   private cursors: Phaser.Types.Input.Keyboard.CursorKeys | null = null;
@@ -37,6 +44,7 @@ export class FoundationBootScene extends Phaser.Scene {
     S: Phaser.Input.Keyboard.Key;
     D: Phaser.Input.Keyboard.Key;
   } | null = null;
+  private interactKey: Phaser.Input.Keyboard.Key | null = null;
 
   constructor() {
     super({ key: "FoundationBootScene" });
@@ -49,17 +57,16 @@ export class FoundationBootScene extends Phaser.Scene {
     this.createProceduralTextures();
     this.drawSpbuWorld();
     this.createCollisions();
-    this.createPlayer();
+    this.createPlayerAndInteractions();
     this.setupCamera();
     this.setupKeyboardInput();
-    this.setupTouchMoveListener();
-    this.setupResizeListener();
+    this.setupWindowEvents();
 
     this.updateZoneAndSnapshot(true);
   }
 
-  public update(time: number, _delta: number): void {
-    if (!this.playerBody || !this.playerBody.body) {
+  public update(time: number, delta: number): void {
+    if (!this.player) {
       return;
     }
 
@@ -84,26 +91,25 @@ export class FoundationBootScene extends Phaser.Scene {
       }
     }
 
-    const body = this.playerBody.body as Phaser.Physics.Arcade.Body;
-    const mag = Math.hypot(vx, vy);
-
-    if (mag > 0) {
-      const speed = SPBU_WORLD_CONFIG.playerSpeedPxPerSec;
-      body.setVelocity((vx / mag) * speed, (vy / mag) * speed);
-    } else {
-      body.setVelocity(0, 0);
+    if (this.interactKey && Phaser.Input.Keyboard.JustDown(this.interactKey)) {
+      this.interactionSystem?.triggerInteraction();
     }
 
-    if (this.playerLabel) {
-      this.playerLabel.setPosition(
-        this.playerBody.x,
-        this.playerBody.y - 22
-      );
-    }
+    const moving = this.player.moveWithVector(
+      vx,
+      vy,
+      SPBU_WORLD_CONFIG.playerSpeedPxPerSec,
+      delta
+    );
 
-    if (time - this.lastSnapshotEmitMs >= 120) {
+    this.interactionSystem?.updateNearby(this.player.x, this.player.y);
+
+    const stateChanged = moving !== this.lastMovingState;
+    this.lastMovingState = moving;
+
+    if (stateChanged || time - this.lastSnapshotEmitMs >= 140) {
       this.lastSnapshotEmitMs = time;
-      this.updateZoneAndSnapshot(false);
+      this.updateZoneAndSnapshot(stateChanged);
     }
   }
 
@@ -125,11 +131,9 @@ export class FoundationBootScene extends Phaser.Scene {
     const { worldWidth, worldHeight } = SPBU_WORLD_CONFIG;
     const g = this.add.graphics();
 
-    // Latar tanah/paving kompleks SPBU
     g.fillStyle(0x1e293b, 1);
     g.fillRect(0, 0, worldWidth, worldHeight);
 
-    // Jalan raya utama di bagian atas
     g.fillStyle(0x0f172a, 1);
     g.fillRect(0, 0, worldWidth, 144);
     g.lineStyle(4, 0xfacc15, 0.9);
@@ -137,7 +141,6 @@ export class FoundationBootScene extends Phaser.Scene {
       g.lineBetween(x, 72, x + 52, 72);
     }
 
-    // Area parkir motor & mobil
     g.fillStyle(0x334155, 1);
     g.fillRect(32, 168, 520, 272);
     g.lineStyle(2, 0xe2e8f0, 0.35);
@@ -146,7 +149,6 @@ export class FoundationBootScene extends Phaser.Scene {
       g.lineBetween(px, 340, px, 420);
     }
 
-    // Kanopi SPBU
     g.fillStyle(0x1e3a8a, 0.92);
     g.fillRect(584, 168, 664, 272);
     g.fillStyle(0xdc2626, 1);
@@ -154,27 +156,21 @@ export class FoundationBootScene extends Phaser.Scene {
     g.fillStyle(0xf8fafc, 1);
     g.fillRect(584, 192, 664, 8);
 
-    // Bangunan toilet umum
     g.fillStyle(0x115e59, 0.95);
     g.fillRect(32, 472, 520, 356);
 
-    // Loket kasir toilet
     g.fillStyle(0x0369a1, 0.92);
     g.fillRect(584, 472, 220, 152);
 
-    // Gudang perlengkapan
     g.fillStyle(0x78350f, 0.95);
     g.fillRect(584, 648, 312, 180);
 
-    // Ruang petugas
     g.fillStyle(0x374151, 0.95);
     g.fillRect(920, 472, 328, 176);
 
-    // Warung kecil
     g.fillStyle(0xb45309, 0.95);
     g.fillRect(920, 668, 328, 160);
 
-    // Render seluruh obstacle fisik
     for (const obs of SPBU_OBSTACLES) {
       const left = obs.x - obs.width / 2;
       const top = obs.y - obs.height / 2;
@@ -196,7 +192,6 @@ export class FoundationBootScene extends Phaser.Scene {
       g.strokeRect(left, top, obs.width, obs.height);
     }
 
-    // Label zona
     SPBU_ZONES.forEach((zone) => {
       this.add
         .text(zone.x + 12, zone.y + 10, zone.label, {
@@ -221,47 +216,39 @@ export class FoundationBootScene extends Phaser.Scene {
     }
   }
 
-  private createPlayer(): void {
+  private createPlayerAndInteractions(): void {
     const { spawnPoint, playerRadius, worldWidth, worldHeight } =
       SPBU_WORLD_CONFIG;
 
     const clampedX = Phaser.Math.Clamp(spawnPoint.x, 24, worldWidth - 24);
     const clampedY = Phaser.Math.Clamp(spawnPoint.y, 24, worldHeight - 24);
 
-    this.playerBody = this.physics.add.image(
+    this.player = new PlayerCharacter(
+      this,
       clampedX,
       clampedY,
+      playerRadius,
       "ttst_player_tex"
     );
-    this.playerBody.setCollideWorldBounds(true);
-    this.playerBody.setDepth(10);
-
-    const body = this.playerBody.body as Phaser.Physics.Arcade.Body;
-    body.setCircle(playerRadius, 12 - playerRadius, 12 - playerRadius);
 
     if (this.obstacleGroup) {
-      this.physics.add.collider(this.playerBody, this.obstacleGroup);
+      this.physics.add.collider(this.player.sprite, this.obstacleGroup);
     }
 
-    this.playerLabel = this.add
-      .text(clampedX, clampedY - 22, "PETUGAS", {
-        fontFamily: "monospace",
-        fontSize: "11px",
-        color: "#f8fafc",
-        backgroundColor: "#0f172acc",
-        padding: { x: 4, y: 1 },
-      })
-      .setOrigin(0.5)
-      .setDepth(11);
+    this.interactionSystem = new ObjectInteractionSystem(
+      this,
+      SPBU_INTERACTIVE_OBJECTS
+    );
+    this.interactionSystem.updateNearby(this.player.x, this.player.y);
   }
 
   private setupCamera(): void {
     const { worldWidth, worldHeight } = SPBU_WORLD_CONFIG;
     this.cameras.main.setBounds(0, 0, worldWidth, worldHeight);
 
-    if (this.playerBody) {
+    if (this.player) {
       this.cameras.main.startFollow(
-        this.playerBody,
+        this.player.sprite,
         true,
         SPBU_WORLD_CONFIG.cameraLerp,
         SPBU_WORLD_CONFIG.cameraLerp
@@ -293,9 +280,12 @@ export class FoundationBootScene extends Phaser.Scene {
       S: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S),
       D: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D),
     };
+    this.interactKey = this.input.keyboard.addKey(
+      Phaser.Input.Keyboard.KeyCodes.E
+    );
   }
 
-  private setupTouchMoveListener(): void {
+  private setupWindowEvents(): void {
     const handleTouchMove = (event: Event) => {
       const customEvent = event as CustomEvent<{ x: number; y: number }>;
       if (!customEvent.detail) {
@@ -307,33 +297,34 @@ export class FoundationBootScene extends Phaser.Scene {
       };
     };
 
-    window.addEventListener("ttst:touch-move", handleTouchMove);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      window.removeEventListener("ttst:touch-move", handleTouchMove);
-    });
-  }
+    const handleInteractAction = () => {
+      this.interactionSystem?.triggerInteraction();
+    };
 
-  private setupResizeListener(): void {
     const handleResize = () => {
       this.applyResponsiveZoom();
       this.updateZoneAndSnapshot(true);
     };
 
+    window.addEventListener("ttst:touch-move", handleTouchMove);
+    window.addEventListener("ttst:interact", handleInteractAction);
     this.scale.on("resize", handleResize);
+
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      window.removeEventListener("ttst:touch-move", handleTouchMove);
+      window.removeEventListener("ttst:interact", handleInteractAction);
       this.scale.off("resize", handleResize);
+      this.interactionSystem?.destroy();
+      this.player?.destroy();
     });
   }
 
   private updateZoneAndSnapshot(forceEmit: boolean): void {
-    if (!this.playerBody) {
+    if (!this.player) {
       return;
     }
 
-    const resolved = resolveZoneAtPosition(
-      this.playerBody.x,
-      this.playerBody.y
-    );
+    const resolved = resolveZoneAtPosition(this.player.x, this.player.y);
     const zoneChanged =
       resolved.zoneId !== this.activeZoneId ||
       resolved.zoneLabel !== this.activeZoneLabel;
@@ -350,11 +341,14 @@ export class FoundationBootScene extends Phaser.Scene {
       worldWidth: SPBU_WORLD_CONFIG.worldWidth,
       worldHeight: SPBU_WORLD_CONFIG.worldHeight,
       placeholderCount: PLACEHOLDER_ASSET_MANIFEST.length,
-      playerX: Math.round(this.playerBody.x),
-      playerY: Math.round(this.playerBody.y),
+      playerX: Math.round(this.player.x),
+      playerY: Math.round(this.player.y),
+      facing: this.player.getFacing(),
+      isMoving: this.lastMovingState,
       activeZoneId: this.activeZoneId,
       activeZoneLabel: this.activeZoneLabel,
       obstacleCount: SPBU_OBSTACLES.length,
+      interactiveCount: SPBU_INTERACTIVE_OBJECTS.length,
       cameraZoom: Number(this.cameras.main.zoom.toFixed(2)),
     };
 
