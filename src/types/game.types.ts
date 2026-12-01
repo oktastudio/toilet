@@ -5,7 +5,7 @@ export type WeatherType = "CERAH" | "MENDUNG" | "HUJAN_RINGAN" | "HUJAN_DERAS";
 export type TimeOfDay = "PAGI" | "SIANG" | "SORE" | "MALAM";
 
 export type ZoneId =
-  | "SPBU_KANopi"
+  | "SPBU_KANOPI"
   | "TOILET_UMUM"
   | "LOKET_KASIR"
   | "PARKIR_MOTOR_MOBIL"
@@ -13,6 +13,24 @@ export type ZoneId =
   | "RUANG_PETUGAS"
   | "GUDANG_PERLENGKAPAN"
   | "JALAN_RAYA";
+
+export interface WorldRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface ZoneDefinition extends WorldRect {
+  id: ZoneId;
+  label: string;
+}
+
+export interface ObstacleDefinition extends WorldRect {
+  id: string;
+  category: "WALL" | "DISPENSER" | "PARKING_BARRIER" | "FIXTURE" | "WARUNG";
+  label: string;
+}
 
 export interface PlayerVitals {
   stamina: number; // 0 - 100
@@ -36,7 +54,7 @@ export interface PlaceholderAssetManifestEntry {
 }
 
 export interface FoundationStatus {
-  stage: "TAHAP_01_FONDASI";
+  stage: "TAHAP_01_FONDASI" | "TAHAP_02_DUNIA_GAME";
   phaserReady: boolean;
   pwaSupported: boolean;
   activeZone: ZoneId;
