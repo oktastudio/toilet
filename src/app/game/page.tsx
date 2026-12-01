@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import nextDynamic from "next/dynamic";
 import Link from "next/link";
 import { VirtualJoystick } from "@/components/hud/VirtualJoystick";
@@ -15,6 +15,8 @@ import {
   SHIFT_WAGE_IDR,
   SUPPLIER_ORDER_OPTIONS,
 } from "@/config/economyInventory.config";
+import { TUTORIAL_STEPS } from "@/config/progression.config";
+import { ProgressionSystem } from "@/game/systems/ProgressionSystem";
 import {
   registerWithEmailAccount,
   signInGuestAnonymous,
@@ -54,6 +56,8 @@ const PhaserGameContainer = nextDynamic(
   }
 );
 
+type UtilityTab = "PROGRESI" | "STATISTIK" | "TUTORIAL" | "MENU";
+
 export default function GameFoundationPage() {
   const [snapshot, setSnapshot] = useState<SceneFoundationSnapshot | null>(
     null
@@ -64,6 +68,8 @@ export default function GameFoundationPage() {
   const [lastInteraction, setLastInteraction] =
     useState<InteractionResultEvent | null>(null);
   const [fundSource, setFundSource] = useState<"CASH" | "PERSONAL">("CASH");
+  const [activeTab, setActiveTab] = useState<UtilityTab>("PROGRESI");
+  const [showUtilityDrawer, setShowUtilityDrawer] = useState(true);
 
   const [authSummary, setAuthSummary] = useState<FirebaseAuthSummary>({
     configured: false,
@@ -124,6 +130,26 @@ export default function GameFoundationPage() {
       lastLedgerMessage:
         "Kas & inventory siap. Pembayaran tarif toilet dan tip masuk ke kas.",
     });
+
+  const progressionEvaluator = useMemo(() => new ProgressionSystem(), []);
+  const progression = useMemo(
+    () =>
+      progressionEvaluator.evaluate({
+        completedTasksCount: summary.completedTasksCount,
+        servedCount: visitorSummary.servedCount,
+        totalTipsIdr: economySummary.totalTipsIdr,
+        reputation: summary.reputation,
+        wagesPaidCount: economySummary.wagesPaidCount,
+      }),
+    [
+      progressionEvaluator,
+      summary.completedTasksCount,
+      summary.reputation,
+      visitorSummary.servedCount,
+      economySummary.totalTipsIdr,
+      economySummary.wagesPaidCount,
+    ]
+  );
 
   const handleSceneReady = useCallback((nextSnapshot: SceneFoundationSnapshot) => {
     setSnapshot(nextSnapshot);
@@ -403,36 +429,52 @@ export default function GameFoundationPage() {
       <header className="ttst-card flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900 px-4 py-2.5">
         <div className="space-y-0.5">
           <h1 className="text-sm font-bold tracking-wide text-white sm:text-base">
-            TOILET TYCOON: SHIFT TERAKHIR — TAHAP 08: FIREBASE
+            TOILET TYCOON: SHIFT TERAKHIR — TAHAP 09: PROGRESI & UI
           </h1>
           <p className="text-xs text-slate-300">
             <span className="font-semibold text-amber-300">
               {timeSummary.clockLabel}
             </span>{" "}
-            · Shift: {timeSummary.shift} · {timeSummary.timeOfDay} · Cuaca:{" "}
-            {timeSummary.weather} · Zona:{" "}
-            {snapshot?.activeZoneLabel ?? "Memuat..."}
+            · Shift: {timeSummary.shift} · Lv.{progression.level} (
+            {progression.xp}/{progression.nextLevelXp} XP) ·{" "}
+            <span className="font-semibold text-sky-300">
+              {progression.careerTitle}
+            </span>
           </p>
           <p className="text-xs text-slate-300">
             Kas:{" "}
             <span className="font-semibold text-emerald-400">
               {formatRupiah(economySummary.cashIdr)}
             </span>{" "}
-            · Uang Pribadi:{" "}
+            · Pribadi:{" "}
             <span className="font-semibold text-sky-400">
               {formatRupiah(economySummary.personalMoneyIdr)}
             </span>{" "}
-            · Kebersihan: {summary.overallCleanliness}% · Stamina:{" "}
-            {summary.stamina}% · Reputasi: {summary.reputation}
+            · Reputasi: {summary.reputation} · Kebersihan:{" "}
+            {summary.overallCleanliness}% · Stamina: {summary.stamina}% ·
+            Achievement: {progression.unlockedAchievementsCount}/
+            {progression.totalAchievementsCount}
           </p>
         </div>
 
-        <Link
-          href="/"
-          className="ttst-btn rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
-        >
-          Beranda
-        </Link>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("MENU");
+              setShowUtilityDrawer(true);
+            }}
+            className="ttst-btn rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
+          >
+            Menu
+          </button>
+          <Link
+            href="/"
+            className="ttst-btn rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
+          >
+            Beranda
+          </Link>
+        </div>
       </header>
 
       <section
@@ -497,7 +539,7 @@ export default function GameFoundationPage() {
         </p>
       </section>
 
-      <main className="relative h-[36dvh] min-h-[230px] w-full flex-1">
+      <main className="relative h-[34dvh] min-h-[220px] w-full flex-1">
         <PhaserGameContainer onSceneReady={handleSceneReady} />
       </main>
 
@@ -652,108 +694,233 @@ export default function GameFoundationPage() {
       </section>
 
       <section
-        aria-label="Firebase Authentication & Sinkronisasi Progres"
+        aria-label="Progresi, Statistik, Tutorial & Menu"
         className="ttst-card space-y-2 rounded-xl border border-slate-800 bg-slate-900 p-3 text-xs"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="space-y-0.5">
-            <p className="font-bold text-slate-100">
-              Firebase Auth & Cloud Save ·{" "}
-              <span className="text-sky-400">
-                {authSummary.configured ? "ENV Terdeteksi" : "Mode Lokal/Belum Dikonfigurasi"}
-              </span>
-            </p>
-            <p className="text-[11px] text-slate-300">
-              Akun:{" "}
-              {authSummary.uid
-                ? `${authSummary.isAnonymous ? "Tamu" : authSummary.email ?? "Pengguna"} (${authSummary.uid.slice(0, 8)}...)`
-                : "Belum masuk"}{" "}
-              · Status Sync:{" "}
-              <span className="font-semibold text-emerald-300">
-                {cloudSync.status}
-              </span>
-              {cloudSync.lastSyncedAtIso
-                ? ` · Terakhir: ${new Date(cloudSync.lastSyncedAtIso).toLocaleTimeString("id-ID")}`
-                : ""}
-            </p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(["PROGRESI", "STATISTIK", "TUTORIAL", "MENU"] as UtilityTab[]).map(
+              (tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => {
+                    setActiveTab(tab);
+                    setShowUtilityDrawer(true);
+                  }}
+                  className={`rounded-md border px-2.5 py-1 text-[11px] font-bold ${
+                    showUtilityDrawer && activeTab === tab
+                      ? "border-sky-400 bg-sky-500/20 text-sky-200"
+                      : "border-slate-700 bg-slate-800 text-slate-300"
+                  }`}
+                >
+                  {tab}
+                </button>
+              )
+            )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={handleGuestSignIn}
-              className="rounded-md border border-emerald-400/50 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/25"
-            >
-              Masuk Tamu (Anonim)
-            </button>
-            <button
-              type="button"
-              onClick={dispatchSyncNow}
-              className="rounded-md border border-sky-400/50 bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/25"
-            >
-              Simpan & Sinkron Sekarang
-            </button>
-            <button
-              type="button"
-              onClick={dispatchLoadSave}
-              className="rounded-md border border-amber-400/50 bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/25"
-            >
-              Muat Simpanan
-            </button>
-            <button
-              type="button"
-              onClick={dispatchToggleAutoSync}
-              className="rounded-md border border-slate-600 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700"
-            >
-              Auto-Sync: {cloudSync.autoSyncEnabled ? "ON" : "OFF"}
-            </button>
-            {authSummary.uid ? (
+          <button
+            type="button"
+            onClick={() => setShowUtilityDrawer((prev) => !prev)}
+            className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:bg-slate-700"
+          >
+            {showUtilityDrawer ? "Sembunyikan Panel" : "Buka Panel"}
+          </button>
+        </div>
+
+        {showUtilityDrawer && activeTab === "PROGRESI" ? (
+          <div className="space-y-2 border-t border-slate-800 pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-slate-200">
+                Level <strong>{progression.level}</strong> ({progression.xp}/
+                {progression.nextLevelXp} XP) · Jabatan:{" "}
+                <strong className="text-sky-300">
+                  {progression.careerTitle}
+                </strong>
+                {progression.nextCareerTitle
+                  ? ` · Berikutnya: ${progression.nextCareerTitle}`
+                  : " · Puncak Karier Tercapai"}
+              </p>
+              <span className="text-[11px] text-emerald-300">
+                Achievement: {progression.unlockedAchievementsCount}/
+                {progression.totalAchievementsCount}
+              </span>
+            </div>
+
+            <div className="grid gap-1.5 sm:grid-cols-2">
+              {progression.achievements.map((ach) => (
+                <div
+                  key={ach.id}
+                  className={`rounded-lg border p-2 ${
+                    ach.unlocked
+                      ? "border-emerald-500/40 bg-emerald-500/10"
+                      : "border-slate-800 bg-slate-950/60"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-100">
+                      {ach.title}
+                    </span>
+                    <span
+                      className={`text-[10px] font-bold ${
+                        ach.unlocked ? "text-emerald-300" : "text-slate-400"
+                      }`}
+                    >
+                      {ach.unlocked ? "TERBUKA" : ach.progressLabel}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-slate-400">
+                    {ach.description}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {showUtilityDrawer && activeTab === "STATISTIK" ? (
+          <div className="grid gap-2 border-t border-slate-800 pt-2 sm:grid-cols-3">
+            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2">
+              <p className="text-[11px] text-slate-400">Operasional Kebersihan</p>
+              <p className="mt-0.5 font-semibold text-slate-100">
+                Tugas Selesai: {summary.completedTasksCount} · Kebersihan:{" "}
+                {summary.overallCleanliness}%
+              </p>
+              <p className="text-[11px] text-slate-400">
+                Stamina: {summary.stamina}% · Reputasi: {summary.reputation}
+              </p>
+            </div>
+
+            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2">
+              <p className="text-[11px] text-slate-400">Pengunjung & Pendapatan</p>
+              <p className="mt-0.5 font-semibold text-slate-100">
+                Terlayani: {visitorSummary.servedCount} · Komplain:{" "}
+                {visitorSummary.complaintCount}
+              </p>
+              <p className="text-[11px] text-slate-400">
+                Pendapatan Kotor: {formatRupiah(visitorSummary.earnedIdr)} · Tip:{" "}
+                {formatRupiah(visitorSummary.totalTipsIdr)}
+              </p>
+            </div>
+
+            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2">
+              <p className="text-[11px] text-slate-400">Keuangan & Cloud</p>
+              <p className="mt-0.5 font-semibold text-slate-100">
+                Kas: {formatRupiah(economySummary.cashIdr)} · Pribadi:{" "}
+                {formatRupiah(economySummary.personalMoneyIdr)}
+              </p>
+              <p className="text-[11px] text-slate-400">
+                Belanja Stok: {formatRupiah(economySummary.supplierSpendIdr)} ·
+                Sync: {cloudSync.status}
+              </p>
+            </div>
+          </div>
+        ) : null}
+
+        {showUtilityDrawer && activeTab === "TUTORIAL" ? (
+          <div className="space-y-1.5 border-t border-slate-800 pt-2">
+            {TUTORIAL_STEPS.map((step) => (
+              <div
+                key={step.title}
+                className="rounded-lg border border-slate-800 bg-slate-950/60 p-2"
+              >
+                <p className="font-semibold text-sky-300">{step.title}</p>
+                <p className="text-[11px] text-slate-300">{step.detail}</p>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {showUtilityDrawer && activeTab === "MENU" ? (
+          <div className="space-y-2 border-t border-slate-800 pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-slate-300">
+                Akun:{" "}
+                {authSummary.uid
+                  ? `${authSummary.isAnonymous ? "Tamu" : authSummary.email ?? "Pengguna"} (${authSummary.uid.slice(0, 8)}...)`
+                  : "Belum masuk"}{" "}
+                · Sync: {cloudSync.status}
+              </p>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleGuestSignIn}
+                  className="rounded-md border border-emerald-400/50 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/25"
+                >
+                  Masuk Tamu
+                </button>
+                <button
+                  type="button"
+                  onClick={dispatchSyncNow}
+                  className="rounded-md border border-sky-400/50 bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/25"
+                >
+                  Simpan & Sinkron
+                </button>
+                <button
+                  type="button"
+                  onClick={dispatchLoadSave}
+                  className="rounded-md border border-amber-400/50 bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/25"
+                >
+                  Muat Simpanan
+                </button>
+                <button
+                  type="button"
+                  onClick={dispatchToggleAutoSync}
+                  className="rounded-md border border-slate-600 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700"
+                >
+                  Auto-Sync: {cloudSync.autoSyncEnabled ? "ON" : "OFF"}
+                </button>
+                {authSummary.uid ? (
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="rounded-md border border-rose-400/50 bg-rose-500/15 px-2.5 py-1 text-[11px] font-semibold text-rose-200 hover:bg-rose-500/25"
+                  >
+                    Keluar
+                  </button>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <input
+                type="email"
+                value={emailInput}
+                onChange={(e) => setEmailInput(e.target.value)}
+                placeholder="Email akun..."
+                className="rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-100 placeholder:text-slate-500"
+              />
+              <input
+                type="password"
+                value={passwordInput}
+                onChange={(e) => setPasswordInput(e.target.value)}
+                placeholder="Password (min 6 karakter)..."
+                className="rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-100 placeholder:text-slate-500"
+              />
               <button
                 type="button"
-                onClick={handleSignOut}
-                className="rounded-md border border-rose-400/50 bg-rose-500/15 px-2.5 py-1 text-[11px] font-semibold text-rose-200 hover:bg-rose-500/25"
+                onClick={handleEmailSignIn}
+                className="rounded-md border border-slate-600 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-100 hover:bg-slate-700"
               >
-                Keluar
+                Masuk Email
               </button>
+              <button
+                type="button"
+                onClick={handleEmailRegister}
+                className="rounded-md border border-purple-400/50 bg-purple-500/15 px-2.5 py-1 text-[11px] font-semibold text-purple-200 hover:bg-purple-500/25"
+              >
+                Daftar Email
+              </button>
+            </div>
+
+            {authMessage || cloudSync.lastErrorMessage ? (
+              <p className="text-[11px] text-amber-300">
+                {cloudSync.lastErrorMessage ?? authMessage}
+              </p>
             ) : null}
           </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-800 pt-2">
-          <input
-            type="email"
-            value={emailInput}
-            onChange={(e) => setEmailInput(e.target.value)}
-            placeholder="Email akun..."
-            className="rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-100 placeholder:text-slate-500"
-          />
-          <input
-            type="password"
-            value={passwordInput}
-            onChange={(e) => setPasswordInput(e.target.value)}
-            placeholder="Password (min 6 karakter)..."
-            className="rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-100 placeholder:text-slate-500"
-          />
-          <button
-            type="button"
-            onClick={handleEmailSignIn}
-            className="rounded-md border border-slate-600 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-100 hover:bg-slate-700"
-          >
-            Masuk Email
-          </button>
-          <button
-            type="button"
-            onClick={handleEmailRegister}
-            className="rounded-md border border-purple-400/50 bg-purple-500/15 px-2.5 py-1 text-[11px] font-semibold text-purple-200 hover:bg-purple-500/25"
-          >
-            Daftar Email
-          </button>
-        </div>
-
-        {authMessage || cloudSync.lastErrorMessage ? (
-          <p className="text-[11px] text-amber-300">
-            {cloudSync.lastErrorMessage ?? authMessage}
-          </p>
         ) : null}
       </section>
 
