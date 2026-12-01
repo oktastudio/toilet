@@ -9,6 +9,7 @@ import {
 } from "@/game/config/spbuWorld.config";
 import { PlayerCharacter } from "@/game/entities/PlayerCharacter";
 import { ObjectInteractionSystem } from "@/game/systems/ObjectInteractionSystem";
+import { VisitorAiSystem } from "@/game/systems/VisitorAiSystem";
 import {
   CleaningActionType,
   FacingDirection,
@@ -34,6 +35,7 @@ export interface SceneFoundationSnapshot {
 export class FoundationBootScene extends Phaser.Scene {
   private player: PlayerCharacter | null = null;
   private interactionSystem: ObjectInteractionSystem | null = null;
+  private visitorAiSystem: VisitorAiSystem | null = null;
   private obstacleGroup: Phaser.Physics.Arcade.StaticGroup | null = null;
   private moveVector = { x: 0, y: 0 };
   private activeZoneId: ZoneId = "TOILET_UMUM";
@@ -107,6 +109,7 @@ export class FoundationBootScene extends Phaser.Scene {
     );
 
     this.interactionSystem?.updateNearby(this.player.x, this.player.y);
+    this.visitorAiSystem?.update(delta);
 
     const stateChanged = moving !== this.lastMovingState;
     this.lastMovingState = moving;
@@ -244,6 +247,8 @@ export class FoundationBootScene extends Phaser.Scene {
       SPBU_INTERACTIVE_OBJECTS
     );
     this.interactionSystem.updateNearby(this.player.x, this.player.y);
+
+    this.visitorAiSystem = new VisitorAiSystem(this, this.interactionSystem);
   }
 
   private setupCamera(): void {
@@ -290,6 +295,10 @@ export class FoundationBootScene extends Phaser.Scene {
   }
 
   private setupWindowEvents(): void {
+    if (typeof window === "undefined") {
+      return;
+    }
+
     const handleTouchMove = (event: Event) => {
       const customEvent = event as CustomEvent<{ x: number; y: number }>;
       if (!customEvent.detail) {
@@ -327,13 +336,14 @@ export class FoundationBootScene extends Phaser.Scene {
       window.removeEventListener("ttst:interact", handleInteractAction);
       window.removeEventListener("ttst:cleaning-action", handleCleaningAction);
       this.scale.off("resize", handleResize);
+      this.visitorAiSystem?.destroy();
       this.interactionSystem?.destroy();
       this.player?.destroy();
     });
   }
 
   private updateZoneAndSnapshot(forceEmit: boolean): void {
-    if (!this.player) {
+    if (!this.player || typeof window === "undefined") {
       return;
     }
 
