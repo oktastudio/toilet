@@ -15,6 +15,20 @@ export const SPBU_WORLD_CONFIG = {
   playerRadius: 11,
   playerSpeedPxPerSec: 195,
   cameraLerp: 0.14,
+  visitorSpawnPoint: {
+    x: 640,
+    y: 160,
+  },
+  visitorExitPoint: {
+    x: 640,
+    y: 120,
+  },
+  visitorQueueSlots: [
+    { x: 525, y: 496 },
+    { x: 525, y: 528 },
+    { x: 525, y: 560 },
+    { x: 525, y: 616 },
+  ],
 } as const;
 
 export const SPBU_ZONES: ZoneDefinition[] = [
