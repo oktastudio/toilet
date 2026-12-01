@@ -5,6 +5,7 @@ import {
   createDefaultMetrics,
   ObjectInteractionSystem,
 } from "@/game/systems/ObjectInteractionSystem";
+import { TimeAndEventSystem } from "@/game/systems/TimeAndEventSystem";
 import {
   InteractiveObjectDefinition,
   VisitorEventLog,
@@ -40,12 +41,13 @@ const VISITOR_NAMES = [
 ];
 
 const VISITOR_SPEED_PX_PER_SEC = 86;
-const SPAWN_INTERVAL_MS = 6500;
+const BASE_SPAWN_INTERVAL_MS = 6500;
 const MAX_ACTIVE_VISITORS = 6;
 
 export class VisitorAiSystem {
   private readonly scene: Phaser.Scene;
   private readonly interactionSystem: ObjectInteractionSystem;
+  private readonly timeSystem: TimeAndEventSystem | null;
   private readonly visitors: VisitorAgent[] = [];
   private readonly occupiedStalls = new Set<string>();
   private readonly logs: VisitorEventLog[] = [];
@@ -58,19 +60,25 @@ export class VisitorAiSystem {
 
   constructor(
     scene: Phaser.Scene,
-    interactionSystem: ObjectInteractionSystem
+    interactionSystem: ObjectInteractionSystem,
+    timeSystem?: TimeAndEventSystem
   ) {
     this.scene = scene;
     this.interactionSystem = interactionSystem;
+    this.timeSystem = timeSystem ?? null;
     this.emitSummary();
   }
 
   public update(deltaMs: number): void {
     const dt = deltaMs / 1000;
 
+    const spawnIntervalMs = this.timeSystem?.hasActiveRushHour()
+      ? 3400
+      : BASE_SPAWN_INTERVAL_MS;
+
     this.spawnTimerMs += deltaMs;
     if (
-      this.spawnTimerMs >= SPAWN_INTERVAL_MS &&
+      this.spawnTimerMs >= spawnIntervalMs &&
       this.visitors.length < MAX_ACTIVE_VISITORS
     ) {
       this.spawnTimerMs = 0;
@@ -138,7 +146,7 @@ export class VisitorAiSystem {
       queueIndex,
       targetStallId: null,
       patienceSec: 18,
-      useRemainingSec: 3.2,
+      useRemainingSec: 3.0,
       bodyCircle,
       statusText,
     };
@@ -234,12 +242,16 @@ export class VisitorAiSystem {
       this.interactionSystem.getMetricsById(stallId) ??
       createDefaultMetrics(stall?.initialMetrics);
 
+    const weather = this.timeSystem?.getWeather() ?? "CERAH";
+    const extraFloorDirt =
+      weather === "HUJAN_DERAS" ? 16 : weather === "HUJAN_RINGAN" ? 12 : 8;
+
     const isTooDirty =
       metrics.toiletGrime >= 80 ||
       metrics.floorDirt >= 80 ||
       metrics.tissueLevel <= 5;
 
-    this.interactionSystem.applyVisitorUsage(stallId, 8, 10, 8);
+    this.interactionSystem.applyVisitorUsage(stallId, extraFloorDirt, 10, 8);
 
     if (stallId) {
       this.occupiedStalls.delete(stallId);
