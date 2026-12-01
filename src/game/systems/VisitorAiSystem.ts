@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { ECONOMY_CONFIG } from "@/config/economy.config";
 import { SPBU_WORLD_CONFIG } from "@/game/config/spbuWorld.config";
+import { EconomyInventorySystem } from "@/game/systems/EconomyInventorySystem";
 import {
   createDefaultMetrics,
   ObjectInteractionSystem,
@@ -48,6 +49,7 @@ export class VisitorAiSystem {
   private readonly scene: Phaser.Scene;
   private readonly interactionSystem: ObjectInteractionSystem;
   private readonly timeSystem: TimeAndEventSystem | null;
+  private readonly economySystem: EconomyInventorySystem | null;
   private readonly visitors: VisitorAgent[] = [];
   private readonly occupiedStalls = new Set<string>();
   private readonly logs: VisitorEventLog[] = [];
@@ -57,15 +59,18 @@ export class VisitorAiSystem {
   private servedCount = 0;
   private complaintCount = 0;
   private earnedIdr = 0;
+  private totalTipsIdr = 0;
 
   constructor(
     scene: Phaser.Scene,
     interactionSystem: ObjectInteractionSystem,
-    timeSystem?: TimeAndEventSystem
+    timeSystem?: TimeAndEventSystem,
+    economySystem?: EconomyInventorySystem
   ) {
     this.scene = scene;
     this.interactionSystem = interactionSystem;
     this.timeSystem = timeSystem ?? null;
+    this.economySystem = economySystem ?? null;
     this.emitSummary();
   }
 
@@ -266,15 +271,28 @@ export class VisitorAiSystem {
       );
     } else {
       const tariff = ECONOMY_CONFIG.toiletTariffIdr;
-      this.earnedIdr += tariff;
+      let tipIdr = 0;
+
+      if (this.economySystem) {
+        const res = this.economySystem.recordVisitorPaymentAndTip(
+          tariff,
+          this.interactionSystem.getReputation()
+        );
+        tipIdr = res.tipIdr;
+      }
+
+      this.earnedIdr += tariff + tipIdr;
+      this.totalTipsIdr += tipIdr;
       this.servedCount += 1;
       this.interactionSystem.adjustReputation(1);
       v.state = "LEAVING_PAID";
-      this.recordPayment(
-        v.name,
-        tariff,
-        `${v.name} membayar Rp${tariff.toLocaleString("id-ID")} setelah memakai toilet.`
-      );
+
+      const msg =
+        tipIdr > 0
+          ? `${v.name} membayar Rp${tariff.toLocaleString("id-ID")} + tip Rp${tipIdr.toLocaleString("id-ID")}.`
+          : `${v.name} membayar Rp${tariff.toLocaleString("id-ID")} setelah memakai toilet.`;
+
+      this.recordPayment(v.name, tariff, tipIdr, msg);
     }
 
     this.emitSummary();
@@ -395,6 +413,7 @@ export class VisitorAiSystem {
   private recordPayment(
     visitorName: string,
     amountIdr: number,
+    tipIdr: number,
     message: string
   ): void {
     this.pushLog({
@@ -402,6 +421,7 @@ export class VisitorAiSystem {
       visitorName,
       kind: "PAYMENT",
       amountIdr,
+      tipIdr,
       message,
       timestampIso: new Date().toISOString(),
     });
@@ -441,6 +461,7 @@ export class VisitorAiSystem {
       servedCount: this.servedCount,
       complaintCount: this.complaintCount,
       earnedIdr: this.earnedIdr,
+      totalTipsIdr: this.totalTipsIdr,
       recentLogs: [...this.logs],
     };
 
