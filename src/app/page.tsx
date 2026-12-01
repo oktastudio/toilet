@@ -7,7 +7,7 @@ export default function HomePage() {
     <main className="safe-area-pad mx-auto flex min-h-dvh max-w-4xl flex-col justify-between gap-6 py-6">
       <header className="space-y-2 border-b border-slate-800 pb-4">
         <p className="text-xs font-semibold tracking-widest text-sky-400 uppercase">
-          Tahap 06 · Waktu & Kejadian
+          Tahap 07 · Ekonomi & Inventory
         </p>
         <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
           TOILET TYCOON: SHIFT TERAKHIR
@@ -52,13 +52,13 @@ export default function HomePage() {
 
       <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
         <h2 className="text-sm font-semibold text-white">
-          Status Pengembangan Tahap 06
+          Status Pengembangan Tahap 07
         </h2>
         <ul className="mt-2 space-y-1.5 text-sm text-slate-300">
-          <li>Jam dalam game, pergantian shift (PAGI, SIANG, MALAM, TERAKHIR), dan siklus siang-malam</li>
-          <li>Sistem cuaca (CERAH, MENDUNG, HUJAN_RINGAN, HUJAN_DERAS) dengan efek visual hujan & dampak lantai/antrean</li>
-          <li>Pengurangan stamina saat bekerja, pemulihan stamina bertahap (lebih cepat di Ruang Petugas), dan dampak stamina rendah</li>
-          <li>Kejadian acak berkala maupun pemicu uji dengan dampak nyata pada objek, antrean, dan reputasi</li>
+          <li>Pemisahan kas toilet dan uang pribadi, pemasukan tarif toilet, serta tip pengunjung</li>
+          <li>Inventory perlengkapan kebersihan (sabun, tisu, karbol, kantong sampah) yang terpakai saat aksi dan bisa dibeli dari pemasok</li>
+          <li>Pembayaran gaji shift, setor dana ke uang pribadi, serta biaya perbaikan fasilitas & perlengkapan</li>
+          <li>Peta SPBU, karakter & joystick, interaksi objek, gameplay toilet, NPC pengunjung, serta waktu & kejadian tetap aktif</li>
         </ul>
       </section>
 
@@ -70,7 +70,7 @@ export default function HomePage() {
           Masuk ke Game (/game)
         </Link>
         <span className="text-xs text-slate-400">
-          Tahap 06 · Siap Diverifikasi
+          Tahap 07 · Siap Diverifikasi
         </span>
       </footer>
     </main>
