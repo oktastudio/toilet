@@ -14,6 +14,7 @@ import type { InteractionResultEvent } from "@/game/systems/ObjectInteractionSys
 import type {
   CleaningActionType,
   NearbyObjectInfo,
+  TimeAndWorldSummary,
   ToiletGameplaySummary,
   VisitorGameplaySummary,
 } from "@/types/game.types";
@@ -58,6 +59,17 @@ export default function GameFoundationPage() {
     earnedIdr: 0,
     recentLogs: [],
   });
+  const [timeSummary, setTimeSummary] = useState<TimeAndWorldSummary>({
+    day: 1,
+    minuteOfDay: 1260,
+    clockLabel: "Hari 1 · 21:00",
+    shift: "TERAKHIR",
+    timeOfDay: "MALAM",
+    weather: "CERAH",
+    timeScale: 1,
+    activeEvent: null,
+    eventHistory: [],
+  });
 
   const handleSceneReady = useCallback((nextSnapshot: SceneFoundationSnapshot) => {
     setSnapshot(nextSnapshot);
@@ -94,16 +106,25 @@ export default function GameFoundationPage() {
       }
     };
 
+    const onTimeSummary = (event: Event) => {
+      const customEvent = event as CustomEvent<TimeAndWorldSummary>;
+      if (customEvent.detail) {
+        setTimeSummary(customEvent.detail);
+      }
+    };
+
     window.addEventListener("ttst:nearby-object", onNearby);
     window.addEventListener("ttst:interaction-result", onInteractionResult);
     window.addEventListener("ttst:toilet-summary", onSummary);
     window.addEventListener("ttst:visitor-summary", onVisitorSummary);
+    window.addEventListener("ttst:time-summary", onTimeSummary);
 
     return () => {
       window.removeEventListener("ttst:nearby-object", onNearby);
       window.removeEventListener("ttst:interaction-result", onInteractionResult);
       window.removeEventListener("ttst:toilet-summary", onSummary);
       window.removeEventListener("ttst:visitor-summary", onVisitorSummary);
+      window.removeEventListener("ttst:time-summary", onTimeSummary);
     };
   }, []);
 
@@ -136,31 +157,68 @@ export default function GameFoundationPage() {
     );
   }, []);
 
+  const dispatchTimeScale = useCallback((scale: number) => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    window.dispatchEvent(
+      new CustomEvent("ttst:set-time-scale", {
+        detail: { scale },
+      })
+    );
+  }, []);
+
+  const dispatchNextShift = useCallback(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    window.dispatchEvent(new CustomEvent("ttst:next-shift"));
+  }, []);
+
+  const dispatchRandomEvent = useCallback(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    window.dispatchEvent(
+      new CustomEvent("ttst:trigger-event", {
+        detail: {},
+      })
+    );
+  }, []);
+
   return (
-    <div className="ttst-shell safe-area-pad flex min-h-dvh flex-col gap-3 bg-slate-950 text-slate-50">
+    <div className="ttst-shell safe-area-pad flex min-h-dvh flex-col gap-2.5 bg-slate-950 text-slate-50">
       <header className="ttst-card flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900 px-4 py-2.5">
         <div className="space-y-0.5">
           <h1 className="text-sm font-bold tracking-wide text-white sm:text-base">
-            TOILET TYCOON: SHIFT TERAKHIR — TAHAP 05: NPC & PENGUNJUNG
+            TOILET TYCOON: SHIFT TERAKHIR — TAHAP 06: WAKTU & KEJADIAN
           </h1>
           <p className="text-xs text-slate-300">
-            Zona:{" "}
-            <span className="font-semibold text-sky-400">
-              {snapshot?.activeZoneLabel ?? "Memuat..."}
+            <span className="font-semibold text-amber-300">
+              {timeSummary.clockLabel}
             </span>{" "}
-            · Kebersihan:{" "}
+            · Shift:{" "}
+            <span className="font-semibold text-sky-400">
+              {timeSummary.shift}
+            </span>{" "}
+            · Waktu: {timeSummary.timeOfDay} · Cuaca:{" "}
+            <span className="font-semibold text-cyan-300">
+              {timeSummary.weather}
+            </span>{" "}
+            · Zona: {snapshot?.activeZoneLabel ?? "Memuat..."}
+          </p>
+          <p className="text-xs text-slate-300">
+            Kebersihan:{" "}
             <span className="font-semibold text-emerald-400">
               {summary.overallCleanliness}%
             </span>{" "}
-            · Reputasi: {summary.reputation} · Antrean:{" "}
+            · Stamina:{" "}
             <span className="font-semibold text-amber-300">
-              {visitorSummary.queueLength}
+              {summary.stamina}%
             </span>{" "}
-            · Terlayani: {visitorSummary.servedCount} · Komplain:{" "}
-            <span className="font-semibold text-rose-400">
-              {visitorSummary.complaintCount}
-            </span>{" "}
-            · Masuk:{" "}
+            · Reputasi: {summary.reputation} · Antrean:{" "}
+            {visitorSummary.queueLength} · Terlayani: {visitorSummary.servedCount}{" "}
+            · Komplain: {visitorSummary.complaintCount} · Masuk:{" "}
             <span className="font-semibold text-emerald-300">
               {formatRupiah(visitorSummary.earnedIdr)}
             </span>
@@ -175,7 +233,73 @@ export default function GameFoundationPage() {
         </Link>
       </header>
 
-      <main className="relative h-[44dvh] min-h-[270px] w-full flex-1">
+      <section
+        aria-label="Kontrol Waktu & Kejadian Acak"
+        className="ttst-card flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs"
+      >
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => dispatchTimeScale(0)}
+            className={`rounded-md border px-2.5 py-1 font-semibold ${
+              timeSummary.timeScale === 0
+                ? "border-amber-400 bg-amber-500/20 text-amber-200"
+                : "border-slate-700 bg-slate-800 text-slate-300"
+            }`}
+          >
+            Jeda
+          </button>
+          <button
+            type="button"
+            onClick={() => dispatchTimeScale(1)}
+            className={`rounded-md border px-2.5 py-1 font-semibold ${
+              timeSummary.timeScale === 1
+                ? "border-sky-400 bg-sky-500/20 text-sky-200"
+                : "border-slate-700 bg-slate-800 text-slate-300"
+            }`}
+          >
+            1x
+          </button>
+          <button
+            type="button"
+            onClick={() => dispatchTimeScale(4)}
+            className={`rounded-md border px-2.5 py-1 font-semibold ${
+              timeSummary.timeScale === 4
+                ? "border-emerald-400 bg-emerald-500/20 text-emerald-200"
+                : "border-slate-700 bg-slate-800 text-slate-300"
+            }`}
+          >
+            4x Cepat
+          </button>
+          <button
+            type="button"
+            onClick={dispatchNextShift}
+            className="rounded-md border border-slate-600 bg-slate-800 px-2.5 py-1 font-semibold text-slate-100 hover:bg-slate-700"
+          >
+            Shift Berikutnya
+          </button>
+          <button
+            type="button"
+            onClick={dispatchRandomEvent}
+            className="rounded-md border border-purple-400/50 bg-purple-500/15 px-2.5 py-1 font-semibold text-purple-200 hover:bg-purple-500/25"
+          >
+            Picu Kejadian Acak
+          </button>
+        </div>
+
+        <p className="text-slate-300">
+          Kejadian:{" "}
+          {timeSummary.activeEvent ? (
+            <span className="font-semibold text-purple-300">
+              {timeSummary.activeEvent.title} — {timeSummary.activeEvent.message}
+            </span>
+          ) : (
+            <span className="text-slate-500">Belum ada kejadian aktif</span>
+          )}
+        </p>
+      </section>
+
+      <main className="relative h-[40dvh] min-h-[250px] w-full flex-1">
         <PhaserGameContainer onSceneReady={handleSceneReady} />
       </main>
 
@@ -232,7 +356,7 @@ export default function GameFoundationPage() {
           {lastInteraction
             ? lastInteraction.message
             : visitorSummary.recentLogs[0]?.message ??
-              "Menunggu kedatangan pengunjung atau aksi kebersihan."}
+              "Menunggu aktivitas shift, pengunjung, atau kejadian."}
         </p>
       </section>
 
