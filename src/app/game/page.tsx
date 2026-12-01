@@ -8,12 +8,14 @@ import {
   ALL_CLEANING_ACTIONS,
   CLEANING_ACTION_LABELS,
 } from "@/config/cleaning.config";
+import { formatRupiah } from "@/config/economy.config";
 import type { SceneFoundationSnapshot } from "@/game/scenes/FoundationBootScene";
 import type { InteractionResultEvent } from "@/game/systems/ObjectInteractionSystem";
 import type {
   CleaningActionType,
   NearbyObjectInfo,
   ToiletGameplaySummary,
+  VisitorGameplaySummary,
 } from "@/types/game.types";
 
 export const dynamic = "force-dynamic";
@@ -48,6 +50,14 @@ export default function GameFoundationPage() {
     reputation: 70,
     completedTasksCount: 0,
   });
+  const [visitorSummary, setVisitorSummary] = useState<VisitorGameplaySummary>({
+    activeVisitors: 0,
+    queueLength: 0,
+    servedCount: 0,
+    complaintCount: 0,
+    earnedIdr: 0,
+    recentLogs: [],
+  });
 
   const handleSceneReady = useCallback((nextSnapshot: SceneFoundationSnapshot) => {
     setSnapshot(nextSnapshot);
@@ -77,14 +87,23 @@ export default function GameFoundationPage() {
       }
     };
 
+    const onVisitorSummary = (event: Event) => {
+      const customEvent = event as CustomEvent<VisitorGameplaySummary>;
+      if (customEvent.detail) {
+        setVisitorSummary(customEvent.detail);
+      }
+    };
+
     window.addEventListener("ttst:nearby-object", onNearby);
     window.addEventListener("ttst:interaction-result", onInteractionResult);
     window.addEventListener("ttst:toilet-summary", onSummary);
+    window.addEventListener("ttst:visitor-summary", onVisitorSummary);
 
     return () => {
       window.removeEventListener("ttst:nearby-object", onNearby);
       window.removeEventListener("ttst:interaction-result", onInteractionResult);
       window.removeEventListener("ttst:toilet-summary", onSummary);
+      window.removeEventListener("ttst:visitor-summary", onVisitorSummary);
     };
   }, []);
 
@@ -122,7 +141,7 @@ export default function GameFoundationPage() {
       <header className="ttst-card flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900 px-4 py-2.5">
         <div className="space-y-0.5">
           <h1 className="text-sm font-bold tracking-wide text-white sm:text-base">
-            TOILET TYCOON: SHIFT TERAKHIR — TAHAP 04: GAMEPLAY TOILET
+            TOILET TYCOON: SHIFT TERAKHIR — TAHAP 05: NPC & PENGUNJUNG
           </h1>
           <p className="text-xs text-slate-300">
             Zona:{" "}
@@ -133,12 +152,18 @@ export default function GameFoundationPage() {
             <span className="font-semibold text-emerald-400">
               {summary.overallCleanliness}%
             </span>{" "}
-            · Stamina:{" "}
+            · Reputasi: {summary.reputation} · Antrean:{" "}
             <span className="font-semibold text-amber-300">
-              {summary.stamina}%
+              {visitorSummary.queueLength}
             </span>{" "}
-            · Reputasi: {summary.reputation} · Tugas Selesai:{" "}
-            {summary.completedTasksCount}
+            · Terlayani: {visitorSummary.servedCount} · Komplain:{" "}
+            <span className="font-semibold text-rose-400">
+              {visitorSummary.complaintCount}
+            </span>{" "}
+            · Masuk:{" "}
+            <span className="font-semibold text-emerald-300">
+              {formatRupiah(visitorSummary.earnedIdr)}
+            </span>
           </p>
         </div>
 
@@ -150,7 +175,7 @@ export default function GameFoundationPage() {
         </Link>
       </header>
 
-      <main className="relative h-[48dvh] min-h-[290px] w-full flex-1">
+      <main className="relative h-[44dvh] min-h-[270px] w-full flex-1">
         <PhaserGameContainer onSceneReady={handleSceneReady} />
       </main>
 
@@ -206,7 +231,8 @@ export default function GameFoundationPage() {
           Log Aksi:{" "}
           {lastInteraction
             ? lastInteraction.message
-            : "Pilih aksi kebersihan yang menyala atau tekan INTERAKSI [E]."}
+            : visitorSummary.recentLogs[0]?.message ??
+              "Menunggu kedatangan pengunjung atau aksi kebersihan."}
         </p>
       </section>
 
