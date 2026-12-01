@@ -9,10 +9,12 @@ import {
 } from "@/game/config/spbuWorld.config";
 import { PlayerCharacter } from "@/game/entities/PlayerCharacter";
 import { ObjectInteractionSystem } from "@/game/systems/ObjectInteractionSystem";
+import { TimeAndEventSystem } from "@/game/systems/TimeAndEventSystem";
 import { VisitorAiSystem } from "@/game/systems/VisitorAiSystem";
 import {
   CleaningActionType,
   FacingDirection,
+  RandomEventKind,
   ZoneId,
 } from "@/types/game.types";
 
@@ -35,6 +37,7 @@ export interface SceneFoundationSnapshot {
 export class FoundationBootScene extends Phaser.Scene {
   private player: PlayerCharacter | null = null;
   private interactionSystem: ObjectInteractionSystem | null = null;
+  private timeAndEventSystem: TimeAndEventSystem | null = null;
   private visitorAiSystem: VisitorAiSystem | null = null;
   private obstacleGroup: Phaser.Physics.Arcade.StaticGroup | null = null;
   private moveVector = { x: 0, y: 0 };
@@ -63,7 +66,7 @@ export class FoundationBootScene extends Phaser.Scene {
     this.createProceduralTextures();
     this.drawSpbuWorld();
     this.createCollisions();
-    this.createPlayerAndInteractions();
+    this.createPlayerAndSystems();
     this.setupCamera();
     this.setupKeyboardInput();
     this.setupWindowEvents();
@@ -101,14 +104,23 @@ export class FoundationBootScene extends Phaser.Scene {
       this.interactionSystem?.triggerInteraction();
     }
 
+    const stamina = this.interactionSystem?.getStamina() ?? 100;
+    const speedMultiplier = stamina <= 10 ? 0.72 : stamina <= 25 ? 0.86 : 1.0;
+
     const moving = this.player.moveWithVector(
       vx,
       vy,
-      SPBU_WORLD_CONFIG.playerSpeedPxPerSec,
+      SPBU_WORLD_CONFIG.playerSpeedPxPerSec * speedMultiplier,
       delta
     );
 
+    const resolvedZone = resolveZoneAtPosition(this.player.x, this.player.y);
+    this.interactionSystem?.tickStaminaRecovery(
+      delta,
+      resolvedZone.zoneId === "RUANG_PETUGAS"
+    );
     this.interactionSystem?.updateNearby(this.player.x, this.player.y);
+    this.timeAndEventSystem?.update(delta);
     this.visitorAiSystem?.update(delta);
 
     const stateChanged = moving !== this.lastMovingState;
@@ -223,7 +235,7 @@ export class FoundationBootScene extends Phaser.Scene {
     }
   }
 
-  private createPlayerAndInteractions(): void {
+  private createPlayerAndSystems(): void {
     const { spawnPoint, playerRadius, worldWidth, worldHeight } =
       SPBU_WORLD_CONFIG;
 
@@ -248,7 +260,16 @@ export class FoundationBootScene extends Phaser.Scene {
     );
     this.interactionSystem.updateNearby(this.player.x, this.player.y);
 
-    this.visitorAiSystem = new VisitorAiSystem(this, this.interactionSystem);
+    this.timeAndEventSystem = new TimeAndEventSystem(
+      this,
+      this.interactionSystem
+    );
+
+    this.visitorAiSystem = new VisitorAiSystem(
+      this,
+      this.interactionSystem,
+      this.timeAndEventSystem
+    );
   }
 
   private setupCamera(): void {
@@ -315,10 +336,30 @@ export class FoundationBootScene extends Phaser.Scene {
     };
 
     const handleCleaningAction = (event: Event) => {
-      const customEvent = event as CustomEvent<{ actionType: CleaningActionType }>;
+      const customEvent = event as CustomEvent<{
+        actionType: CleaningActionType;
+      }>;
       if (customEvent.detail?.actionType) {
-        this.interactionSystem?.performCleaningAction(customEvent.detail.actionType);
+        this.interactionSystem?.performCleaningAction(
+          customEvent.detail.actionType
+        );
       }
+    };
+
+    const handleTimeScale = (event: Event) => {
+      const customEvent = event as CustomEvent<{ scale: number }>;
+      if (typeof customEvent.detail?.scale === "number") {
+        this.timeAndEventSystem?.setTimeScale(customEvent.detail.scale);
+      }
+    };
+
+    const handleNextShift = () => {
+      this.timeAndEventSystem?.advanceShift();
+    };
+
+    const handleTriggerRandomEvent = (event: Event) => {
+      const customEvent = event as CustomEvent<{ kind?: RandomEventKind }>;
+      this.timeAndEventSystem?.triggerRandomEventNow(customEvent.detail?.kind);
     };
 
     const handleResize = () => {
@@ -329,14 +370,21 @@ export class FoundationBootScene extends Phaser.Scene {
     window.addEventListener("ttst:touch-move", handleTouchMove);
     window.addEventListener("ttst:interact", handleInteractAction);
     window.addEventListener("ttst:cleaning-action", handleCleaningAction);
+    window.addEventListener("ttst:set-time-scale", handleTimeScale);
+    window.addEventListener("ttst:next-shift", handleNextShift);
+    window.addEventListener("ttst:trigger-event", handleTriggerRandomEvent);
     this.scale.on("resize", handleResize);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       window.removeEventListener("ttst:touch-move", handleTouchMove);
       window.removeEventListener("ttst:interact", handleInteractAction);
       window.removeEventListener("ttst:cleaning-action", handleCleaningAction);
+      window.removeEventListener("ttst:set-time-scale", handleTimeScale);
+      window.removeEventListener("ttst:next-shift", handleNextShift);
+      window.removeEventListener("ttst:trigger-event", handleTriggerRandomEvent);
       this.scale.off("resize", handleResize);
       this.visitorAiSystem?.destroy();
+      this.timeAndEventSystem?.destroy();
       this.interactionSystem?.destroy();
       this.player?.destroy();
     });
