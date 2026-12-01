@@ -4,7 +4,10 @@ import React, { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { VirtualJoystick } from "@/components/hud/VirtualJoystick";
-import { CLEANING_ACTION_LABELS } from "@/game/systems/ObjectInteractionSystem";
+import {
+  ALL_CLEANING_ACTIONS,
+  CLEANING_ACTION_LABELS,
+} from "@/config/cleaning.config";
 import type { SceneFoundationSnapshot } from "@/game/scenes/FoundationBootScene";
 import type { InteractionResultEvent } from "@/game/systems/ObjectInteractionSystem";
 import type {
@@ -12,6 +15,8 @@ import type {
   NearbyObjectInfo,
   ToiletGameplaySummary,
 } from "@/types/game.types";
+
+export const dynamic = "force-dynamic";
 
 const PhaserGameContainer = dynamic(
   () =>
@@ -27,14 +32,6 @@ const PhaserGameContainer = dynamic(
     ),
   }
 );
-
-const ALL_CLEANING_ACTIONS: CleaningActionType[] = [
-  "MOP_FLOOR",
-  "SCRUB_TOILET",
-  "CLEAN_SINK",
-  "EMPTY_TRASH",
-  "REFILL_SUPPLIES",
-];
 
 export default function GameFoundationPage() {
   const [snapshot, setSnapshot] = useState<SceneFoundationSnapshot | null>(
@@ -57,6 +54,10 @@ export default function GameFoundationPage() {
   }, []);
 
   useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+
     const onNearby = (event: Event) => {
       const customEvent = event as CustomEvent<NearbyObjectInfo | null>;
       setNearbyObject(customEvent.detail ?? null);
