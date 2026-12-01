@@ -52,6 +52,34 @@ export interface VisitorGameplaySummary {
   recentLogs: VisitorEventLog[];
 }
 
+export type RandomEventKind =
+  | "RUSH_HOUR"
+  | "SUDDEN_RAIN"
+  | "SPILL_INCIDENT"
+  | "SUPPLY_SHORTAGE"
+  | "INSPECTION_CHECK";
+
+export interface RandomEventRecord {
+  id: string;
+  kind: RandomEventKind;
+  title: string;
+  message: string;
+  gameClockLabel: string;
+  timestampIso: string;
+}
+
+export interface TimeAndWorldSummary {
+  day: number;
+  minuteOfDay: number;
+  clockLabel: string;
+  shift: ShiftCode;
+  timeOfDay: TimeOfDay;
+  weather: WeatherType;
+  timeScale: number; // 0 = pause, 1 = normal, 4 = cepat
+  activeEvent: RandomEventRecord | null;
+  eventHistory: RandomEventRecord[];
+}
+
 export type ZoneId =
   | "SPBU_KANOPI"
   | "TOILET_UMUM"
@@ -146,7 +174,8 @@ export interface FoundationStatus {
     | "TAHAP_02_DUNIA_GAME"
     | "TAHAP_03_KARAKTER_PEMAIN"
     | "TAHAP_04_GAMEPLAY_TOILET"
-    | "TAHAP_05_NPC_PENGUNJUNG";
+    | "TAHAP_05_NPC_PENGUNJUNG"
+    | "TAHAP_06_WAKTU_DAN_KEJADIAN";
   phaserReady: boolean;
   pwaSupported: boolean;
   activeZone: ZoneId;
