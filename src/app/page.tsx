@@ -7,7 +7,7 @@ export default function HomePage() {
     <main className="safe-area-pad mx-auto flex min-h-dvh max-w-4xl flex-col justify-between gap-6 py-6">
       <header className="space-y-2 border-b border-slate-800 pb-4">
         <p className="text-xs font-semibold tracking-widest text-sky-400 uppercase">
-          Tahap 02 · Dunia SPBU & Collision
+          Tahap 03 · Karakter Pemain & Sistem Objek
         </p>
         <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
           TOILET TYCOON: SHIFT TERAKHIR
@@ -52,13 +52,13 @@ export default function HomePage() {
 
       <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
         <h2 className="text-sm font-semibold text-white">
-          Status Pengembangan Tahap 02
+          Status Pengembangan Tahap 03
         </h2>
         <ul className="mt-2 space-y-1.5 text-sm text-slate-300">
-          <li>Peta kompleks SPBU: jalan raya, parkir motor/mobil, kanopi SPBU, toilet umum, kasir, gudang, ruang petugas, dan warung kecil</li>
-          <li>Deteksi zona aktif real-time dan kamera mengikuti karakter dengan zoom adaptif</li>
-          <li>Collision fisik Arcade Physics pada dinding, sekat, meja, dan dispenser BBM</li>
-          <li>Dukungan PWA dan kontrol sentuh + keyboard</li>
+          <li>Gerak karakter 8 arah, arah hadap, dan animasi jalan di Phaser 3</li>
+          <li>Joystick virtual sentuh untuk HP/tablet serta dukungan WASD / panah dan tombol E</li>
+          <li>Deteksi objek interaktif terdekat dan pembaruan status objek real-time</li>
+          <li>Peta SPBU, collision, dan dukungan PWA tetap aktif</li>
         </ul>
       </section>
 
@@ -67,10 +67,10 @@ export default function HomePage() {
           href="/game"
           className="inline-flex items-center justify-center rounded-lg bg-sky-500 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-sky-400"
         >
-          Masuk ke Dunia SPBU (/game)
+          Masuk ke Game (/game)
         </Link>
         <span className="text-xs text-slate-400">
-          Tahap 02 · Siap Diverifikasi di Vercel
+          Tahap 03 · Siap Diverifikasi
         </span>
       </footer>
     </main>
