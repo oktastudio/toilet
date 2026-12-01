@@ -1,0 +1,56 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function validSavePayload(data) {
+      return data.uid is string
+        && data.uid == request.auth.uid
+        && data.updatedAtIso is string
+        && data.player is map
+        && data.player.x is number
+        && data.player.y is number
+        && data.world is map
+        && data.world.day is number
+        && data.world.day >= 1
+        && data.world.minuteOfDay is number
+        && data.world.minuteOfDay >= 0
+        && data.world.minuteOfDay < 1440
+        && data.vitals is map
+        && data.vitals.stamina is number
+        && data.vitals.stamina >= 0
+        && data.vitals.stamina <= 100
+        && data.vitals.reputation is number
+        && data.vitals.reputation >= 0
+        && data.vitals.reputation <= 100
+        && data.economy is map
+        && data.economy.cashIdr is number
+        && data.economy.cashIdr >= 0
+        && data.economy.personalMoneyIdr is number
+        && data.economy.personalMoneyIdr >= 0;
+    }
+
+    match /users/{userId} {
+      allow read, write: if isOwner(userId);
+
+      match /saves/{saveId} {
+        allow read: if isOwner(userId) && saveId == "active_shift";
+        allow create, update: if isOwner(userId)
+          && saveId == "active_shift"
+          && validSavePayload(request.resource.data);
+        allow delete: if isOwner(userId) && saveId == "active_shift";
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
