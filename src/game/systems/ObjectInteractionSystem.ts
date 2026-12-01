@@ -120,6 +120,7 @@ export class ObjectInteractionSystem {
   private stamina = 100;
   private reputation = 70;
   private completedTasksCount = 0;
+  private recoveryAccumSec = 0;
 
   constructor(
     scene: Phaser.Scene,
@@ -147,12 +148,87 @@ export class ObjectInteractionSystem {
     this.emitSummary();
   }
 
+  public getStamina(): number {
+    return this.stamina;
+  }
+
+  public getReputation(): number {
+    return this.reputation;
+  }
+
   public getStallObjects(): InteractiveObjectDefinition[] {
     return this.objects.filter((o) => o.kind === "TOILET_STALL");
   }
 
   public getMetricsById(objectId: string): ToiletObjectMetrics | undefined {
     return this.metricsMap.get(objectId);
+  }
+
+  public tickStaminaRecovery(deltaMs: number, isInStaffRoom: boolean): void {
+    const ratePerSec = isInStaffRoom ? 4.5 : 1.2;
+    this.recoveryAccumSec += (deltaMs / 1000) * ratePerSec;
+
+    if (this.recoveryAccumSec >= 1) {
+      const wholeGain = Math.floor(this.recoveryAccumSec);
+      this.recoveryAccumSec -= wholeGain;
+      if (this.stamina < 100) {
+        this.stamina = Math.min(100, this.stamina + wholeGain);
+        this.emitSummary();
+      }
+    }
+  }
+
+  public applySpillIncident(): string {
+    const stalls = this.getStallObjects();
+    const target =
+      stalls[Math.floor(Math.random() * stalls.length)] ?? this.objects[0];
+    if (!target) {
+      return "Terjadi tumpahan di area toilet.";
+    }
+
+    const metrics =
+      this.metricsMap.get(target.id) ??
+      createDefaultMetrics(target.initialMetrics);
+    metrics.floorDirt = Math.min(100, metrics.floorDirt + 35);
+    this.metricsMap.set(target.id, metrics);
+
+    const nextState = summarizeObjectState(target, metrics);
+    this.stateMap.set(target.id, nextState);
+    this.updateVisualForObject(target, nextState, metrics);
+    this.syncCurrentNearbyIfMatching(target, metrics, nextState);
+    this.emitSummary();
+
+    return `Tumpahan air/kotoran terjadi di ${target.label} (kotor lantai kini ${metrics.floorDirt}%).`;
+  }
+
+  public applySupplyShortageIncident(): string {
+    const supplyObjs = this.objects.filter(
+      (o) =>
+        o.kind === "SUPPLY_DISPENSER" ||
+        o.kind === "SINK_STATION" ||
+        o.kind === "TOILET_STALL"
+    );
+    const target =
+      supplyObjs[Math.floor(Math.random() * supplyObjs.length)] ??
+      this.objects[0];
+    if (!target) {
+      return "Stok sabun & tisu menipis.";
+    }
+
+    const metrics =
+      this.metricsMap.get(target.id) ??
+      createDefaultMetrics(target.initialMetrics);
+    metrics.soapLevel = Math.max(0, metrics.soapLevel - 35);
+    metrics.tissueLevel = Math.max(0, metrics.tissueLevel - 35);
+    this.metricsMap.set(target.id, metrics);
+
+    const nextState = summarizeObjectState(target, metrics);
+    this.stateMap.set(target.id, nextState);
+    this.updateVisualForObject(target, nextState, metrics);
+    this.syncCurrentNearbyIfMatching(target, metrics, nextState);
+    this.emitSummary();
+
+    return `Sabun & tisu di ${target.label} menipis (sabun ${metrics.soapLevel}%, tisu ${metrics.tissueLevel}%).`;
   }
 
   public applyVisitorUsage(
@@ -169,7 +245,10 @@ export class ObjectInteractionSystem {
       this.metricsMap.get(objectId) ??
       createDefaultMetrics(target.initialMetrics);
 
-    metrics.floorDirt = Math.min(100, Math.max(0, metrics.floorDirt + deltaFloorDirt));
+    metrics.floorDirt = Math.min(
+      100,
+      Math.max(0, metrics.floorDirt + deltaFloorDirt)
+    );
     metrics.toiletGrime = Math.min(
       100,
       Math.max(0, metrics.toiletGrime + deltaToiletGrime)
@@ -183,6 +262,7 @@ export class ObjectInteractionSystem {
     const nextState = summarizeObjectState(target, metrics);
     this.stateMap.set(objectId, nextState);
     this.updateVisualForObject(target, nextState, metrics);
+    this.syncCurrentNearbyIfMatching(target, metrics, nextState);
     this.emitSummary();
   }
 
@@ -268,27 +348,32 @@ export class ObjectInteractionSystem {
       this.metricsMap.get(target.id) ??
       createDefaultMetrics(target.initialMetrics);
 
+    const lowStaminaFactor = this.stamina <= 15 ? 0.65 : 1.0;
+
     let message = "";
     let staminaCost = 6;
     let repGain = 2;
 
     switch (actionType) {
       case "MOP_FLOOR": {
-        metrics.floorDirt = Math.max(0, metrics.floorDirt - 55);
+        const reduction = Math.max(20, Math.round(55 * lowStaminaFactor));
+        metrics.floorDirt = Math.max(0, metrics.floorDirt - reduction);
         staminaCost = 7;
         repGain = 2;
         message = `Mengepel lantai di ${target.label} (kotor lantai tersisa ${metrics.floorDirt}%).`;
         break;
       }
       case "SCRUB_TOILET": {
-        metrics.toiletGrime = Math.max(0, metrics.toiletGrime - 65);
+        const reduction = Math.max(25, Math.round(65 * lowStaminaFactor));
+        metrics.toiletGrime = Math.max(0, metrics.toiletGrime - reduction);
         staminaCost = 9;
         repGain = 3;
         message = `Menyikat kloset di ${target.label} (kerak kloset tersisa ${metrics.toiletGrime}%).`;
         break;
       }
       case "CLEAN_SINK": {
-        metrics.sinkGrime = Math.max(0, metrics.sinkGrime - 60);
+        const reduction = Math.max(25, Math.round(60 * lowStaminaFactor));
+        metrics.sinkGrime = Math.max(0, metrics.sinkGrime - reduction);
         staminaCost = 6;
         repGain = 2;
         message = `Membersihkan wastafel di ${target.label} (noda wastafel tersisa ${metrics.sinkGrime}%).`;
@@ -311,6 +396,10 @@ export class ObjectInteractionSystem {
       }
     }
 
+    if (this.stamina <= 15 && actionType !== "REFILL_SUPPLIES") {
+      message = `${message} [Stamina rendah — kerja sedikit melambat]`;
+    }
+
     this.metricsMap.set(target.id, metrics);
     this.stamina = Math.max(0, this.stamina - staminaCost);
     this.reputation = Math.min(100, this.reputation + repGain);
@@ -320,22 +409,7 @@ export class ObjectInteractionSystem {
     this.stateMap.set(target.id, nextState);
     this.updateVisualForObject(target, nextState, metrics);
     this.spawnFeedbackBurst(target.x, target.y, actionType);
-
-    const updatedNearby: NearbyObjectInfo = {
-      ...this.currentNearby,
-      stateLabel: nextState,
-      metrics: { ...metrics },
-      availableActions: getAvailableActionsForObject(target, metrics),
-    };
-    this.currentNearby = updatedNearby;
-
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(
-        new CustomEvent<NearbyObjectInfo | null>("ttst:nearby-object", {
-          detail: updatedNearby,
-        })
-      );
-    }
+    this.syncCurrentNearbyIfMatching(target, metrics, nextState);
 
     const eventPayload: InteractionResultEvent = {
       objectId: target.id,
@@ -417,8 +491,10 @@ export class ObjectInteractionSystem {
         break;
       }
       case "STAFF_STATION": {
-        nextState = "Log Shift Tercatat";
-        message = `Catatan shift diperbarui di ${target.label}.`;
+        this.stamina = Math.min(100, this.stamina + 15);
+        nextState = "Istirahat & Log Shift";
+        message = `Beristirahat sejenak di ${target.label} (stamina kini ${this.stamina}%).`;
+        this.emitSummary();
         break;
       }
       case "WARUNG_COUNTER": {
@@ -460,6 +536,32 @@ export class ObjectInteractionSystem {
     this.labelMap.forEach((l) => l.destroy());
     this.markerMap.clear();
     this.labelMap.clear();
+  }
+
+  private syncCurrentNearbyIfMatching(
+    obj: InteractiveObjectDefinition,
+    metrics: ToiletObjectMetrics,
+    nextState: string
+  ): void {
+    if (!this.currentNearby || this.currentNearby.id !== obj.id) {
+      return;
+    }
+
+    const updated: NearbyObjectInfo = {
+      ...this.currentNearby,
+      stateLabel: nextState,
+      metrics: { ...metrics },
+      availableActions: getAvailableActionsForObject(obj, metrics),
+    };
+    this.currentNearby = updated;
+
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent<NearbyObjectInfo | null>("ttst:nearby-object", {
+          detail: updated,
+        })
+      );
+    }
   }
 
   private createVisualMarkers(
@@ -547,11 +649,15 @@ export class ObjectInteractionSystem {
     let count = 0;
 
     this.metricsMap.forEach((m) => {
-      const avgDirt = (m.floorDirt + m.toiletGrime + m.sinkGrime + m.trashFill) / 4;
+      const avgDirt =
+        (m.floorDirt + m.toiletGrime + m.sinkGrime + m.trashFill) / 4;
       const avgSupply = (m.soapLevel + m.tissueLevel) / 2;
       const itemScore = Math.max(
         0,
-        Math.min(100, Math.round(100 - avgDirt * 0.75 - (100 - avgSupply) * 0.25))
+        Math.min(
+          100,
+          Math.round(100 - avgDirt * 0.75 - (100 - avgSupply) * 0.25)
+        )
       );
       totalScore += itemScore;
       count += 1;
