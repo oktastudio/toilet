@@ -1,4 +1,4 @@
-import Phaser from "phaser";
+import * as Phaser from "phaser";
 import { EconomyInventorySystem } from "@/game/systems/EconomyInventorySystem";
 import {
   CleaningActionType,
@@ -79,30 +79,34 @@ function getAvailableActionsForObject(
 ): CleaningActionType[] {
   switch (obj.kind) {
     case "TOILET_STALL": {
-      const list: CleaningActionType[] = [];
-      if (m.toiletGrime > 0) list.push("SCRUB_TOILET");
-      if (m.floorDirt > 0) list.push("MOP_FLOOR");
-      if (m.tissueLevel < 100) list.push("REFILL_SUPPLIES");
-      return list;
+      const actions: CleaningActionType[] = [];
+      if (m.toiletGrime > 0) actions.push("SCRUB_TOILET");
+      if (m.floorDirt > 0) actions.push("MOP_FLOOR");
+      if (m.tissueLevel < 100) actions.push("REFILL_SUPPLIES");
+      return actions;
     }
     case "SINK_STATION": {
-      const list: CleaningActionType[] = [];
-      if (m.sinkGrime > 0) list.push("CLEAN_SINK");
-      if (m.floorDirt > 0) list.push("MOP_FLOOR");
-      if (m.soapLevel < 100 || m.tissueLevel < 100) list.push("REFILL_SUPPLIES");
-      return list;
+      const actions: CleaningActionType[] = [];
+      if (m.sinkGrime > 0) actions.push("CLEAN_SINK");
+      if (m.floorDirt > 0) actions.push("MOP_FLOOR");
+      if (m.soapLevel < 100 || m.tissueLevel < 100) {
+        actions.push("REFILL_SUPPLIES");
+      }
+      return actions;
     }
     case "TRASH_BIN": {
-      const list: CleaningActionType[] = [];
-      if (m.trashFill > 0) list.push("EMPTY_TRASH");
-      if (m.floorDirt > 0) list.push("MOP_FLOOR");
-      return list;
+      const actions: CleaningActionType[] = [];
+      if (m.trashFill > 0) actions.push("EMPTY_TRASH");
+      if (m.floorDirt > 0) actions.push("MOP_FLOOR");
+      return actions;
     }
     case "SUPPLY_DISPENSER": {
-      const list: CleaningActionType[] = [];
-      if (m.soapLevel < 100 || m.tissueLevel < 100) list.push("REFILL_SUPPLIES");
-      if (m.floorDirt > 0) list.push("MOP_FLOOR");
-      return list;
+      const actions: CleaningActionType[] = [];
+      if (m.soapLevel < 100 || m.tissueLevel < 100) {
+        actions.push("REFILL_SUPPLIES");
+      }
+      if (m.floorDirt > 0) actions.push("MOP_FLOOR");
+      return actions;
     }
     default:
       return [];
@@ -161,31 +165,37 @@ export class ObjectInteractionSystem {
   }
 
   public getStallObjects(): InteractiveObjectDefinition[] {
-    return this.objects.filter((o) => o.kind === "TOILET_STALL");
+    return this.objects.filter((obj) => obj.kind === "TOILET_STALL");
   }
 
   public getMetricsById(objectId: string): ToiletObjectMetrics | undefined {
     return this.metricsMap.get(objectId);
   }
 
-  public applyRepairRelief(targetId: "STALL_FIXTURE" | "SINK_PLUMBING" | "MOP_GEAR"): void {
+  public applyRepairRelief(
+    targetId: "STALL_FIXTURE" | "SINK_PLUMBING" | "MOP_GEAR"
+  ): void {
     for (const obj of this.objects) {
-      const m = this.metricsMap.get(obj.id);
-      if (!m) continue;
+      const metrics = this.metricsMap.get(obj.id);
+      if (!metrics) continue;
 
       if (targetId === "STALL_FIXTURE" && obj.kind === "TOILET_STALL") {
-        m.toiletGrime = Math.max(0, m.toiletGrime - 45);
-      } else if (targetId === "SINK_PLUMBING" && obj.kind === "SINK_STATION") {
-        m.sinkGrime = Math.max(0, m.sinkGrime - 50);
+        metrics.toiletGrime = Math.max(0, metrics.toiletGrime - 45);
+      } else if (
+        targetId === "SINK_PLUMBING" &&
+        obj.kind === "SINK_STATION"
+      ) {
+        metrics.sinkGrime = Math.max(0, metrics.sinkGrime - 50);
       } else if (targetId === "MOP_GEAR") {
-        m.floorDirt = Math.max(0, m.floorDirt - 25);
+        metrics.floorDirt = Math.max(0, metrics.floorDirt - 25);
       }
 
-      const nextState = summarizeObjectState(obj, m);
+      const nextState = summarizeObjectState(obj, metrics);
       this.stateMap.set(obj.id, nextState);
-      this.updateVisualForObject(obj, nextState, m);
-      this.syncCurrentNearbyIfMatching(obj, m, nextState);
+      this.updateVisualForObject(obj, nextState, metrics);
+      this.syncCurrentNearbyIfMatching(obj, metrics, nextState);
     }
+
     this.emitSummary();
   }
 
@@ -232,10 +242,10 @@ export class ObjectInteractionSystem {
 
   public applySupplyShortageIncident(): string {
     const supplyObjs = this.objects.filter(
-      (o) =>
-        o.kind === "SUPPLY_DISPENSER" ||
-        o.kind === "SINK_STATION" ||
-        o.kind === "TOILET_STALL"
+      (obj) =>
+        obj.kind === "SUPPLY_DISPENSER" ||
+        obj.kind === "SINK_STATION" ||
+        obj.kind === "TOILET_STALL"
     );
     const target =
       supplyObjs[Math.floor(Math.random() * supplyObjs.length)] ??
@@ -266,10 +276,11 @@ export class ObjectInteractionSystem {
     deltaToiletGrime: number,
     deltaTissue: number
   ): void {
-    const target = this.objects.find((o) => o.id === objectId);
+    const target = this.objects.find((obj) => obj.id === objectId);
     if (!target) {
       return;
     }
+
     const metrics =
       this.metricsMap.get(objectId) ??
       createDefaultMetrics(target.initialMetrics);
@@ -584,8 +595,8 @@ export class ObjectInteractionSystem {
   }
 
   public destroy(): void {
-    this.markerMap.forEach((m) => m.destroy());
-    this.labelMap.forEach((l) => l.destroy());
+    this.markerMap.forEach((marker) => marker.destroy());
+    this.labelMap.forEach((label) => label.destroy());
     this.markerMap.clear();
     this.labelMap.clear();
   }
@@ -657,10 +668,7 @@ export class ObjectInteractionSystem {
         metrics.sinkGrime,
         metrics.trashFill
       );
-      ring.setFillStyle(
-        dirtSeverity >= 45 ? 0xf59e0b : 0x10b981,
-        0.2
-      );
+      ring.setFillStyle(dirtSeverity >= 45 ? 0xf59e0b : 0x10b981, 0.2);
     }
   }
 
@@ -700,10 +708,14 @@ export class ObjectInteractionSystem {
     let totalScore = 0;
     let count = 0;
 
-    this.metricsMap.forEach((m) => {
+    this.metricsMap.forEach((metrics) => {
       const avgDirt =
-        (m.floorDirt + m.toiletGrime + m.sinkGrime + m.trashFill) / 4;
-      const avgSupply = (m.soapLevel + m.tissueLevel) / 2;
+        (metrics.floorDirt +
+          metrics.toiletGrime +
+          metrics.sinkGrime +
+          metrics.trashFill) /
+        4;
+      const avgSupply = (metrics.soapLevel + metrics.tissueLevel) / 2;
       const itemScore = Math.max(
         0,
         Math.min(
