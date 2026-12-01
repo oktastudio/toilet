@@ -9,11 +9,20 @@ export type FacingDirection = "UP" | "DOWN" | "LEFT" | "RIGHT";
 export type InteractiveObjectKind =
   | "TOILET_STALL"
   | "SINK_STATION"
+  | "TRASH_BIN"
+  | "SUPPLY_DISPENSER"
   | "CASHIER_DESK"
   | "WAREHOUSE_RACK"
   | "STAFF_STATION"
   | "WARUNG_COUNTER"
   | "FUEL_PUMP";
+
+export type CleaningActionType =
+  | "MOP_FLOOR"
+  | "SCRUB_TOILET"
+  | "CLEAN_SINK"
+  | "EMPTY_TRASH"
+  | "REFILL_SUPPLIES";
 
 export type ZoneId =
   | "SPBU_KANOPI"
@@ -43,6 +52,15 @@ export interface ObstacleDefinition extends WorldRect {
   label: string;
 }
 
+export interface ToiletObjectMetrics {
+  floorDirt: number; // 0 (bersih) - 100 (sangat kotor)
+  toiletGrime: number; // 0 (bersih) - 100 (sangat kotor)
+  sinkGrime: number; // 0 (bersih) - 100 (sangat kotor)
+  trashFill: number; // 0 (kosong) - 100 (penuh)
+  soapLevel: number; // 0 (habis) - 100 (penuh)
+  tissueLevel: number; // 0 (habis) - 100 (penuh)
+}
+
 export interface InteractiveObjectDefinition {
   id: string;
   kind: InteractiveObjectKind;
@@ -52,6 +70,7 @@ export interface InteractiveObjectDefinition {
   y: number;
   interactRadius: number;
   defaultStateLabel: string;
+  initialMetrics?: Partial<ToiletObjectMetrics>;
 }
 
 export interface NearbyObjectInfo {
@@ -61,6 +80,15 @@ export interface NearbyObjectInfo {
   zoneId: ZoneId;
   stateLabel: string;
   distancePx: number;
+  metrics: ToiletObjectMetrics;
+  availableActions: CleaningActionType[];
+}
+
+export interface ToiletGameplaySummary {
+  overallCleanliness: number; // 0 - 100
+  stamina: number; // 0 - 100
+  reputation: number; // 0 - 100
+  completedTasksCount: number;
 }
 
 export interface PlayerVitals {
@@ -85,7 +113,11 @@ export interface PlaceholderAssetManifestEntry {
 }
 
 export interface FoundationStatus {
-  stage: "TAHAP_01_FONDASI" | "TAHAP_02_DUNIA_GAME" | "TAHAP_03_KARAKTER_PEMAIN";
+  stage:
+    | "TAHAP_01_FONDASI"
+    | "TAHAP_02_DUNIA_GAME"
+    | "TAHAP_03_KARAKTER_PEMAIN"
+    | "TAHAP_04_GAMEPLAY_TOILET";
   phaserReady: boolean;
   pwaSupported: boolean;
   activeZone: ZoneId;
