@@ -7,7 +7,7 @@ export default function HomePage() {
     <main className="safe-area-pad mx-auto flex min-h-dvh max-w-4xl flex-col justify-between gap-6 py-6">
       <header className="space-y-2 border-b border-slate-800 pb-4">
         <p className="text-xs font-semibold tracking-widest text-sky-400 uppercase">
-          Tahap 07 · Ekonomi & Inventory
+          Tahap 08 · Firebase
         </p>
         <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
           TOILET TYCOON: SHIFT TERAKHIR
@@ -52,13 +52,13 @@ export default function HomePage() {
 
       <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
         <h2 className="text-sm font-semibold text-white">
-          Status Pengembangan Tahap 07
+          Status Pengembangan Tahap 08
         </h2>
         <ul className="mt-2 space-y-1.5 text-sm text-slate-300">
-          <li>Pemisahan kas toilet dan uang pribadi, pemasukan tarif toilet, serta tip pengunjung</li>
-          <li>Inventory perlengkapan kebersihan (sabun, tisu, karbol, kantong sampah) yang terpakai saat aksi dan bisa dibeli dari pemasok</li>
-          <li>Pembayaran gaji shift, setor dana ke uang pribadi, serta biaya perbaikan fasilitas & perlengkapan</li>
-          <li>Peta SPBU, karakter & joystick, interaksi objek, gameplay toilet, NPC pengunjung, serta waktu & kejadian tetap aktif</li>
+          <li>Integrasi Firebase Authentication (Tamu Anonim & Email/Password)</li>
+          <li>Penyimpanan & sinkronisasi progres ke Firestore dengan cache lokal cadangan</li>
+          <li>Aturan keamanan Firestore (`firestore.rules`) berbasis autentikasi dan kepemilikan `uid`</li>
+          <li>Seluruh sistem sebelumnya (dunia SPBU, interaksi, kebersihan toilet, NPC pengunjung, waktu & kejadian, ekonomi & inventory) tetap aktif</li>
         </ul>
       </section>
 
@@ -70,7 +70,7 @@ export default function HomePage() {
           Masuk ke Game (/game)
         </Link>
         <span className="text-xs text-slate-400">
-          Tahap 07 · Siap Diverifikasi
+          Tahap 08 · Siap Diverifikasi
         </span>
       </footer>
     </main>
